@@ -10,7 +10,7 @@ export const NAV: NavItem[] = [
   { to: "/", label: "Overview", icon: LayoutDashboard },
   { to: "/assistant", label: "AI Assistant", icon: Bot },
   { to: "/emails", label: "Emails", icon: Mail },
-  { to: "/whatsapp", label: "WhatsApp", icon: MessageCircle, phase: 4 },
+  { to: "/whatsapp", label: "WhatsApp", icon: MessageCircle },
   { to: "/finances", label: "Finances", icon: Wallet, phase: 5 },
   { to: "/businesses", label: "Businesses", icon: Building2 },
   { to: "/tasks", label: "Tasks", icon: CheckSquare },

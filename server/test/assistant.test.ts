@@ -33,12 +33,12 @@ afterEach(() => setClaudeForTests(null));
 async function demoOwner() {
   const o = await registerAgent(app);
   await o.agent.post("/api/demo").set(H);
-  const businesses = (await o.agent.get("/api/businesses")).body.businesses as { id: string; name: string }[];
+  const businesses: any[] = (await o.agent.get("/api/businesses")).body.businesses;
   return { ...o, businesses };
 }
 const newConvo = async (agent: any, businessId?: string) => (await agent.post("/api/assistant/conversations").set(H).send({ businessId })).body.conversation.id as string;
 const send = (agent: any, id: string, content: string) => agent.post(`/api/assistant/conversations/${id}/messages`).set(H).send({ content });
-const toolResults = (call: any) => call.messages.at(-1).content as { tool_use_id: string; content: string; is_error?: boolean }[];
+const toolResults = (call: any): any[] & Record<number, any> => call.messages.at(-1).content;
 
 describe("assistant", () => {
   it("answers using tools, replays history unchanged and logs the run", async () => {
@@ -52,7 +52,7 @@ describe("assistant", () => {
     const tasks = JSON.parse(toolResults(calls[1])[0].content);
     expect(tasks.length).toBeGreaterThan(0);
     // No tool can send or delete anything.
-    expect(calls[0].tools.map((t: { name: string }) => t.name).sort()).toEqual(["create_task", "draft_email_reply", "get_financial_summary", "list_businesses", "list_calendar_events", "list_invoices", "list_pending_approvals", "list_tasks", "list_transactions", "read_email_thread", "search_emails"]);
+    expect(calls[0].tools.map((t: { name: string }) => t.name).sort()).toEqual(["create_task", "draft_email_reply", "draft_whatsapp_reply", "get_financial_summary", "list_businesses", "list_calendar_events", "list_invoices", "list_pending_approvals", "list_tasks", "list_transactions", "read_email_thread", "read_whatsapp_conversation", "search_emails", "search_whatsapp"]);
 
     await send(agent, id, "Thanks");
     // Second turn replays the first turn's blocks (thinking included) unchanged.

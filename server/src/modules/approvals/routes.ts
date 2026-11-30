@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { sendWhatsAppApproval, waEffective } from "../whatsapp/send.js";
+import { windowOpen } from "../whatsapp/cloud.js";
 import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
@@ -47,8 +49,19 @@ approvalsRouter.get("/", async (req, res) => {
   });
   const threadIds = rows.map((r) => r.emailThreadId).filter((x): x is string => !!x);
   const threads = await prisma.emailThread.findMany({ where: { id: { in: threadIds } }, select: { id: true, subject: true, emailAccount: { select: { address: true, provider: true, canSend: true } } } });
-  res.json({ approvals: rows.map((r) => ({ ...r, effective: safeEffective(r), thread: threads.find((t) => t.id === r.emailThreadId) ?? null })) });
+  const convoIds = rows.map((r) => r.waConversationId).filter((x): x is string => !!x);
+  const convos = await prisma.whatsAppConversation.findMany({ where: { id: { in: convoIds } }, select: { id: true, contactName: true, waContactId: true, lastInboundAt: true, number: { select: { displayPhone: true, isDemo: true } } } });
+  res.json({ approvals: rows.map((r) => ({
+    ...r,
+    effective: r.action === "SEND_WHATSAPP" ? safeWa(r) : safeEffective(r),
+    thread: threads.find((t) => t.id === r.emailThreadId) ?? null,
+    whatsapp: (() => { const c = convos.find((x) => x.id === r.waConversationId); return c ? { ...c, windowOpen: windowOpen(c.lastInboundAt) } : null; })(),
+  })) });
 });
+
+function safeWa(a: { payload: Prisma.JsonValue; editedPayload: Prisma.JsonValue | null }) {
+  try { return waEffective(a); } catch { return null; }
+}
 
 function safeEffective(a: { payload: Prisma.JsonValue; editedPayload: Prisma.JsonValue | null }) {
   try { return effective(a); } catch { return null; }
@@ -58,10 +71,12 @@ function safeEffective(a: { payload: Prisma.JsonValue; editedPayload: Prisma.Jso
 approvalsRouter.patch("/:id", async (req, res) => {
   const a = await load(req.auth!.user.id, String(req.params.id), "MEMBER");
   if (a.status !== "PENDING") throw badRequest("This item has already been decided.");
-  const edit = parse(EmailPayload.pick({ to: true, cc: true, subject: true, body: true }).partial(), req.body);
+  const edit = a.action === "SEND_WHATSAPP"
+    ? parse(z.object({ body: z.string().trim().min(1, "The message is empty").max(4096) }), req.body)
+    : parse(EmailPayload.pick({ to: true, cc: true, subject: true, body: true }).partial(), req.body);
   const editedPayload = { ...((a.editedPayload as object | null) ?? {}), ...edit };
   const updated = await prisma.pendingApproval.update({ where: { id: a.id }, data: { editedPayload } });
-  res.json({ approval: { ...updated, effective: effective(updated) } });
+  res.json({ approval: { ...updated, effective: a.action === "SEND_WHATSAPP" ? waEffective(updated) : effective(updated) } });
 });
 
 approvalsRouter.post("/:id/reject", async (req, res) => {
@@ -93,8 +108,9 @@ approvalsRouter.post("/:id/send", async (req, res) => {
   const a = await load(req.auth!.user.id, String(req.params.id), "ADMIN");
   const { confirm, acknowledgeNewRecipients } = parse(z.object({ confirm: z.literal(true), acknowledgeNewRecipients: z.boolean().default(false) }), req.body);
   void confirm;
-  if (a.action !== "SEND_EMAIL") throw badRequest("Unsupported action");
   if (a.status !== "PENDING") throw badRequest("This item has already been decided.");
+  if (a.action === "SEND_WHATSAPP") { res.json(await sendWhatsAppApproval(req, a)); return; }
+  if (a.action !== "SEND_EMAIL") throw badRequest("Unsupported action");
   const { mail, account, thread } = await prepare(a);
   const known = new Set((thread?.participants ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
   const newRecipients = [...mail.to, ...mail.cc].filter((r) => !known.has(r));
@@ -132,6 +148,7 @@ approvalsRouter.post("/:id/send", async (req, res) => {
 // Alternative: put the approved text in the provider's Drafts folder to send from there.
 approvalsRouter.post("/:id/save-draft", async (req, res) => {
   const a = await load(req.auth!.user.id, String(req.params.id), "MEMBER");
+  if (a.action !== "SEND_EMAIL") throw badRequest("Only email drafts can be saved to a Drafts folder.");
   if (a.status !== "PENDING") throw badRequest("This item has already been decided.");
   const { mail, account, thread } = await prepare(a);
   const token = await getAccessToken(account.integration);

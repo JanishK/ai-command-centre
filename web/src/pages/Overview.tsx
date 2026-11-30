@@ -235,7 +235,7 @@ export function OverviewPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <ChannelCard icon={Mail} label="Email" state={d?.email} metric={d?.email.connected ? `${d.email.unread} unread` : undefined} sub={d?.email.connected ? `${d.email.needsReply} need reply` : undefined} />
-            <ChannelCard icon={MessageCircle} label="WhatsApp" state={d?.whatsapp} metric={d?.whatsapp.connected ? `${d.whatsapp.pending} pending` : undefined} />
+            <ChannelCard icon={MessageCircle} label="WhatsApp" state={d?.whatsapp} metric={d?.whatsapp.connected ? `${d.whatsapp.pending} unread` : undefined} sub={d?.whatsapp.connected ? `${d.whatsapp.needsReply} need reply` : undefined} />
           </div>
 
           <Card>

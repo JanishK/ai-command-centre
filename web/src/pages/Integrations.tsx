@@ -6,7 +6,7 @@ import type { Business, EmailAccount } from "@/lib/types";
 import { relative } from "@/lib/format";
 import { Alert, Badge, BusinessDot, Button, Card, ErrorText, Modal, PageHeader, Select, Skeleton, cn } from "@/components/ui";
 
-interface Integration { provider: string; label: string; phase: number; appConfigured: boolean; connectFlowAvailable: boolean; connections: { id: string; status: string }[] }
+interface Integration { provider: string; label: string; phase: number; appConfigured: boolean; connectFlowAvailable: boolean; connections: { id: string; status: string }[]; defaultPhoneNumberId?: string | null; webhookPath?: string }
 
 const ICON: Record<string, LucideIcon> = { ANTHROPIC: Bot, GOOGLE: Mail, MICROSOFT: Mail, IMAP: Server, WHATSAPP: MessageCircle, OPEN_BANKING: Landmark };
 
@@ -58,15 +58,18 @@ const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; sco
   WHATSAPP: {
     what: "Receive customer messages and send owner-approved replies through Meta's official Cloud API.",
     steps: [
-      "Create a Meta Business account and verify the business.",
-      "In Meta for Developers, create an app and add the WhatsApp product.",
-      "Register a phone number that isn't used in the WhatsApp app, and note its Phone Number ID.",
-      "Create a System User with a permanent access token (whatsapp_business_messaging).",
-      "Set a webhook URL (must be public HTTPS) with a verify token, and subscribe to messages. Requests are verified with your App Secret.",
-      "Business-initiated messages outside the 24-hour window need pre-approved templates.",
+      "Create a Meta Business account and verify the business (needed for production messaging limits and a display name).",
+      "In Meta for Developers, create an app of type Business and add the WhatsApp product.",
+      "Under WhatsApp > API Setup, add a phone number that isn't used in the WhatsApp app and note its Phone Number ID.",
+      "In Business Settings, create a System User, give it the app and WhatsApp account, and generate a permanent token with whatsapp_business_messaging and whatsapp_business_management.",
+      "Put the token, the App Secret (App settings > Basic) and a verify token you make up into server/.env, then restart.",
+      "Under WhatsApp > Configuration, set the webhook URL to https://<your public domain>/api/whatsapp/webhook with the same verify token, and subscribe to 'messages'. Meta needs public HTTPS; for local testing use a tunnel such as ngrok or Cloudflare Tunnel.",
+      "Back here, enter the Phone Number ID for the business it belongs to. The app checks it with Meta before saving.",
+      "Free-form replies are allowed only within 24 hours of the customer's last message. Messages outside that window need Meta-approved templates, which aren't supported yet.",
     ],
-    env: ["WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN"],
-    note: "Unofficial WhatsApp Web automation is deliberately not supported: it breaks WhatsApp's terms and risks bans.",
+    env: ["WHATSAPP_ACCESS_TOKEN", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_PHONE_NUMBER_ID (optional default)", "WHATSAPP_GRAPH_VERSION (default v23.0)"],
+    scopes: ["whatsapp_business_messaging", "whatsapp_business_management"],
+    note: "Unofficial WhatsApp Web automation is deliberately not supported: it breaks WhatsApp's terms and risks bans. Webhook calls are verified with your App Secret (X-Hub-Signature-256) and unsigned requests are rejected.",
   },
   OPEN_BANKING: {
     what: "Automatic bank transactions through an FCA-authorised Open Banking provider (e.g. TrueLayer, Plaid, GoCardless Bank Account Data).",
@@ -142,6 +145,52 @@ function EmailConnections({ provider, appConfigured }: { provider: "GOOGLE" | "M
   );
 }
 
+interface WaNumber { id: string; phoneNumberId: string; displayPhone: string | null; verifiedName: string | null; isDemo: boolean; businessId: string; business: { name: string; brandColor: string } }
+
+function WhatsAppConnections({ appConfigured, defaultId }: { appConfigured: boolean; defaultId: string }) {
+  const qc = useQueryClient();
+  const businesses = useQuery({ queryKey: ["businesses"], queryFn: () => get<{ businesses: Business[] }>("/businesses") });
+  const numbers = useQuery({ queryKey: ["wa-numbers"], queryFn: () => get<{ numbers: WaNumber[] }>("/whatsapp/numbers") });
+  const admin = (businesses.data?.businesses ?? []).filter((b) => b.role === "OWNER" || b.role === "ADMIN");
+  const [businessId, setBusinessId] = useState("");
+  const [phoneNumberId, setPhoneNumberId] = useState(defaultId);
+  const [confirm, setConfirm] = useState<WaNumber | null>(null);
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["wa-numbers"] }); qc.invalidateQueries({ queryKey: ["integrations"] }); qc.invalidateQueries({ queryKey: ["overview"] }); qc.invalidateQueries({ queryKey: ["wa-list"] }); };
+  const connect = useMutation({ mutationFn: () => post(`/businesses/${businessId || admin[0]?.id}/whatsapp/numbers`, { phoneNumberId: phoneNumberId.trim() }), onSuccess: () => { setPhoneNumberId(""); refresh(); } });
+  const disconnect = useMutation({ mutationFn: (id: string) => del(`/whatsapp/numbers/${id}`), onSuccess: () => { setConfirm(null); refresh(); } });
+  const real = (numbers.data?.numbers ?? []).filter((n) => !n.isDemo);
+  return (
+    <div className="mb-5 space-y-3">
+      {real.length > 0 && (
+        <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+          {real.map((n) => (
+            <li key={n.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+              <div className="min-w-0 flex-1"><p className="flex items-center gap-1.5 font-medium"><BusinessDot color={n.business.brandColor} />{n.displayPhone ?? n.phoneNumberId}{n.verifiedName && <span className="font-normal text-muted">· {n.verifiedName}</span>}</p><p className="text-xs text-muted">{n.business.name} · ID {n.phoneNumberId}</p></div>
+              <Badge tone="success">Connected</Badge>
+              <Button size="sm" variant="ghost" icon={Unplug} onClick={() => setConfirm(n)}>Disconnect</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!appConfigured ? <Alert tone="neutral" title="Add your WhatsApp settings to connect">Follow the steps below, then restart the server.</Alert>
+        : admin.length === 0 ? <Alert tone="neutral" title="Create a business first">You need to be its owner or an admin to connect a number.</Alert>
+        : (
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-xs text-muted">Business<Select value={businessId || admin[0].id} onChange={(e) => setBusinessId(e.target.value)} className="mt-1 w-52 text-[13px]">{admin.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></label>
+            <label className="text-xs text-muted">Phone Number ID<input value={phoneNumberId} onChange={(e) => setPhoneNumberId(e.target.value)} inputMode="numeric" placeholder="e.g. 106540352242922" className="mt-1 block h-9 w-56 rounded-lg border border-border bg-surface px-3 text-[13px] text-text" /></label>
+            <Button icon={MessageCircle} loading={connect.isPending} disabled={!phoneNumberId.trim()} onClick={() => connect.mutate()}>Connect number</Button>
+          </div>
+        )}
+      <ErrorText error={connect.error} />
+      <p className="text-xs text-muted">Webhook URL for Meta: <code className="rounded bg-surface px-1">https://&lt;your public domain&gt;/api/whatsapp/webhook</code></p>
+      <Modal open={!!confirm} onClose={() => setConfirm(null)} title="Disconnect this number?"
+        footer={<><Button variant="secondary" onClick={() => setConfirm(null)}>Cancel</Button><Button variant="danger" loading={disconnect.isPending} onClick={() => confirm && disconnect.mutate(confirm.id)}>Disconnect</Button></>}>
+        <div className="space-y-2 text-sm"><p>Messages to <strong>{confirm?.displayPhone}</strong> will stop arriving here, and its conversations and pending replies are deleted from this app. Nothing changes in your Meta account; remove the webhook there too if you're stopping for good.</p><ErrorText error={disconnect.error} /></div>
+      </Modal>
+    </div>
+  );
+}
+
 export function IntegrationsPage() {
   const q = useQuery({ queryKey: ["integrations"], queryFn: () => get<{ integrations: Integration[] }>("/integrations") });
   const [open, setOpen] = useState<string | null>("ANTHROPIC");
@@ -175,6 +224,7 @@ export function IntegrationsPage() {
               {isOpen && g && (
                 <div className="border-t border-border bg-surface-2/40 px-5 py-4 text-[13px] animate-in">
                   {(i.provider === "GOOGLE" || i.provider === "MICROSOFT") && <EmailConnections provider={i.provider} appConfigured={i.appConfigured} />}
+                  {i.provider === "WHATSAPP" && <WhatsAppConnections appConfigured={i.appConfigured} defaultId={i.defaultPhoneNumberId ?? ""} />}
                   <p className="mb-2 font-medium">Setup</p>
                   <ol className="list-decimal space-y-1.5 pl-5 text-muted">{g.steps.map((s) => <li key={s}>{s}</li>)}</ol>
                   {g.env.length > 0 && (

@@ -63,8 +63,8 @@ export async function buildOverview(userId: string, businessIds: string[]) {
       WHERE "businessId" = ANY(${businessIds}) AND "occurredAt" >= ${sixMonthsAgo}
       GROUP BY 1, 2 ORDER BY 1`,
     prisma.transaction.groupBy({ by: ["businessId", "type"], where: { ...where, occurredAt: { gte: thisMonth, lt: nextMonth } }, _sum: { amountMinor: true } }),
-    prisma.integration.count({ where: { ...where, provider: { in: ["GOOGLE", "MICROSOFT", "IMAP", "DEMO"] }, status: "CONNECTED" } }),
-    prisma.integration.count({ where: { ...where, provider: "WHATSAPP", status: "CONNECTED" } }),
+    prisma.emailAccount.count({ where: { ...where, integration: { status: "CONNECTED" } } }),
+    prisma.whatsAppNumber.count({ where: { ...where, integration: { status: "CONNECTED" } } }),
     prisma.pendingApproval.count({ where: { ...where, status: "PENDING" } }),
     prisma.emailThread.count({ where: { ...where, isUnread: true, isArchived: false, folder: "INBOX" } }),
     prisma.emailThread.count({ where: { ...where, isImportant: true, isUnread: true } }),
@@ -118,7 +118,7 @@ export async function buildOverview(userId: string, businessIds: string[]) {
     tasks: { open: openTasks, dueTodayOrOverdue: dueToday },
     calendar: { upcoming: upcomingEvents, connected: false },
     email: emailIntegrations > 0 ? { connected: true, unread: unreadEmail, important: importantEmail, needsReply: needsReplyCount, attention: attentionEmails } : { connected: false },
-    whatsapp: waIntegrations > 0 ? { connected: true, pending: waPending } : { connected: false },
+    whatsapp: waIntegrations > 0 ? { connected: true, pending: waPending, needsReply: await prisma.whatsAppConversation.count({ where: { ...where, needsReply: true } }) } : { connected: false },
     approvals: { pending: pendingApprovals },
     notifications: { unread: unreadNotifications, recent: recentNotifications },
   };

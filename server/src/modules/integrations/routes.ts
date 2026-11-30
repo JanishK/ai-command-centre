@@ -14,7 +14,7 @@ const CATALOG: { provider: IntegrationProvider; label: string; phase: number; ap
   { provider: "GOOGLE", label: "Gmail & Google Calendar", phase: 2, appConfigured: () => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
   { provider: "MICROSOFT", label: "Outlook & Microsoft 365", phase: 2, appConfigured: () => !!(env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET) },
   { provider: "IMAP", label: "Other email (IMAP)", phase: 2, appConfigured: () => false },
-  { provider: "WHATSAPP", label: "WhatsApp Business Platform", phase: 4, appConfigured: () => !!(env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_APP_SECRET && env.WHATSAPP_VERIFY_TOKEN) },
+  { provider: "WHATSAPP", label: "WhatsApp Business Platform", phase: 4, appConfigured: () => !!(env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_APP_SECRET && env.WHATSAPP_VERIFY_TOKEN) },
   { provider: "OPEN_BANKING", label: "Bank feeds (Open Banking)", phase: 5, appConfigured: () => false },
 ];
 
@@ -30,7 +30,8 @@ integrationsRouter.get("/", async (req, res) => {
       label: c.label,
       phase: c.phase,
       appConfigured: c.appConfigured(),
-            connectFlowAvailable: ["ANTHROPIC", "GOOGLE", "MICROSOFT"].includes(c.provider),
+      connectFlowAvailable: ["ANTHROPIC", "GOOGLE", "MICROSOFT", "WHATSAPP"].includes(c.provider),
+      ...(c.provider === "WHATSAPP" ? { defaultPhoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || null, webhookPath: "/api/whatsapp/webhook" } : {}),
       connections: rows.filter((r) => r.provider === c.provider),
     })),
   });

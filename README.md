@@ -2,7 +2,7 @@
 
 A secure, multi-business operating system with Claude as the owner's executive assistant.
 
-**Status: Phases 1 to 3 complete (foundation, email centre, AI assistant).** On top of the Phase 1 foundation (MFA, isolated business workspaces, dashboard, tasks, notifications, security settings, demo mode, Claude daily briefing), you can now connect Gmail and Outlook inboxes with read-only OAuth, read them in one unified inbox with search and filters, see phishing and prompt-injection warnings, have Claude summarise and triage threads, turn action items into tasks, and have Claude draft replies that wait for your approval. Nothing is ever sent without you confirming it; sending is a separate permission per mailbox. The AI Assistant page lets you chat with Claude about all your businesses: it looks up finances, invoices, transactions, tasks, calendar and email through read-only tools scoped to your own businesses, can add tasks, and can draft email replies into the approval queue. It can't send, pay, delete or share anything. WhatsApp, finance import, calendar and documents arrive in later phases. This is not yet production-secure; see [docs/ANALYSIS.md](docs/ANALYSIS.md#3-security-risks-and-controls) for what remains.
+**Status: Phases 1 to 4 complete (foundation, email centre, AI assistant, WhatsApp).** On top of the Phase 1 foundation (MFA, isolated business workspaces, dashboard, tasks, notifications, security settings, demo mode, Claude daily briefing), you can now connect Gmail and Outlook inboxes with read-only OAuth, read them in one unified inbox with search and filters, see phishing and prompt-injection warnings, have Claude summarise and triage threads, turn action items into tasks, and have Claude draft replies that wait for your approval. Nothing is ever sent without you confirming it; sending is a separate permission per mailbox. The AI Assistant page lets you chat with Claude about all your businesses: it looks up finances, invoices, transactions, tasks, calendar and email through read-only tools scoped to your own businesses, can add tasks, and can draft email replies into the approval queue. It can't send, pay, delete or share anything. The WhatsApp page receives customer messages through Meta's official Cloud API webhook (signature-checked), flags urgent and suspicious messages, has Claude summarise and suggest replies, and sends only replies you approve, within WhatsApp's 24-hour reply window. Finance import, calendar and documents arrive in later phases. This is not yet production-secure; see [docs/ANALYSIS.md](docs/ANALYSIS.md#3-security-risks-and-controls) for what remains.
 
 - [Analysis, architecture, security, schema and integrations](docs/ANALYSIS.md)
 - [API reference](docs/API.md)
@@ -45,6 +45,15 @@ Create an API key at [console.anthropic.com](https://console.anthropic.com/) and
 
 Disconnecting deletes the tokens and synced mail. Google access is also revoked at Google; Microsoft has no revoke API, so remove consent at myapps.microsoft.com if you want that too.
 
+### Connect WhatsApp
+
+1. In Meta for Developers, create a Business app with the WhatsApp product and add a phone number. The Integrations page has the step-by-step guide.
+2. Put a permanent system-user token, the app secret and a verify token of your choice in `server/.env` (see `.env.example`) and restart.
+3. Meta needs a public HTTPS URL for the webhook. For local testing use a tunnel (for example `cloudflared tunnel --url http://localhost:4000`) and register `https://<tunnel>/api/whatsapp/webhook` with your verify token, subscribed to `messages`.
+4. In the app, open **Integrations**, choose the business and enter the Phone Number ID. The server checks it with Meta before saving.
+
+The demo data includes a fictional WhatsApp number with four conversations. Replies from it are recorded but never delivered.
+
 The demo data includes a fictional inbox (with a phishing email and a prompt-injection email) so you can try the email centre without connecting anything. Replies "sent" from it are recorded but never delivered.
 
 ## Tests
@@ -54,7 +63,7 @@ createdb command_centre_test   # once (or via psql: CREATE DATABASE command_cent
 npm test
 ```
 
-56 tests run against a real PostgreSQL test database. Phase 1: password policy, CSRF and origin checks, cookie flags, generic login errors, lockout, the full MFA lifecycle, session revocation, cross-business isolation, viewer permissions, audit logging, demo data accuracy and honest "not connected" reporting. Phase 2: OAuth state binding (wrong session, reuse, expiry, PKCE), token encryption and refresh, Gmail/Graph message parsing, MIME header-injection safety, phishing and injection heuristics, email tenant isolation, the approval workflow (no send without confirmation, extra confirmation for new recipients, role checks, no double send), and AI calls with a stubbed Claude client so they run without a key. Phase 3: assistant tenant isolation (the model can't reach other users' or out-of-scope businesses), AI opt-out, private conversations, untrusted-content fencing, role checks on actions, tool input validation, the step limit, and exact history replay. The test setup refuses to wipe any database whose name doesn't end in `_test`.
+63 tests run against a real PostgreSQL test database. Phase 1: password policy, CSRF and origin checks, cookie flags, generic login errors, lockout, the full MFA lifecycle, session revocation, cross-business isolation, viewer permissions, audit logging, demo data accuracy and honest "not connected" reporting. Phase 2: OAuth state binding (wrong session, reuse, expiry, PKCE), token encryption and refresh, Gmail/Graph message parsing, MIME header-injection safety, phishing and injection heuristics, email tenant isolation, the approval workflow (no send without confirmation, extra confirmation for new recipients, role checks, no double send), and AI calls with a stubbed Claude client so they run without a key. Phase 3: assistant tenant isolation (the model can't reach other users' or out-of-scope businesses), AI opt-out, private conversations, untrusted-content fencing, role checks on actions, tool input validation, the step limit, and exact history replay. Phase 4: webhook signature and verify-token checks, de-duplication of Meta retries, routing by number, urgency and injection flags, the 24-hour window, sending once via a stubbed Graph API, tenant isolation, and the demo number never contacting Meta. The test setup refuses to wipe any database whose name doesn't end in `_test`.
 
 ## Scripts
 

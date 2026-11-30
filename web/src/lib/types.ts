@@ -28,7 +28,7 @@ export interface Overview {
   tasks: { open: (Omit<Task, "description" | "completedAt" | "source">)[]; dueTodayOrOverdue: number };
   calendar: { upcoming: { id: string; title: string; startsAt: string; endsAt: string; location: string | null; business: { name: string; isDemo: boolean } }[]; connected: boolean };
   email: { connected: false } | { connected: true; unread: number; important: number; needsReply: number; attention: { id: string; subject: string; participants: string; lastMessageAt: string; category: string; isUnread: boolean; business: { name: string; isDemo: boolean } }[] };
-  whatsapp: { connected: false } | { connected: true; pending: number };
+  whatsapp: { connected: false } | { connected: true; pending: number; needsReply: number };
   approvals: { pending: number };
   notifications: { unread: number; recent: Notification[] };
 }

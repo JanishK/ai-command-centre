@@ -1,4 +1,4 @@
-# API reference (Phases 1 to 3)
+# API reference (Phases 1 to 4)
 
 Base path: `/api`. JSON in and out. Errors are `{ "error": { "code", "message", "details?" } }`.
 
@@ -93,14 +93,14 @@ Email content is untrusted. It's shown as plain text (HTML is never rendered) an
 | Method | Path | Role | Notes |
 |---|---|---|---|
 | GET | `/approvals?status=PENDING\|all&businessId=` | VIEWER | Each item has `effective` (the payload with your edits applied) and its thread |
-| PATCH | `/approvals/:id` | MEMBER | Edit `to, cc, subject, body` (validated; headers sanitised) |
+| PATCH | `/approvals/:id` | MEMBER | Edit `to, cc, subject, body` (validated; headers sanitised). WhatsApp approvals accept `body` only |
 | POST | `/approvals/:id/reject` | MEMBER | |
-| POST | `/approvals/:id/send` | ADMIN | `{ confirm: true, acknowledgeNewRecipients? }`. 409 `new_recipients` if anyone isn't already in the thread, until acknowledged. Claimed atomically so it can't send twice; on failure it returns to pending with the reason. Requires the mailbox to have send permission |
+| POST | `/approvals/:id/send` | ADMIN | `{ confirm: true, acknowledgeNewRecipients? }`. For `SEND_WHATSAPP` approvals, 409 `window_closed` once 24 hours have passed since the customer's last message. 409 `new_recipients` if anyone isn't already in the thread, until acknowledged. Claimed atomically so it can't send twice; on failure it returns to pending with the reason. Requires the mailbox to have send permission |
 | POST | `/approvals/:id/save-draft` | ADMIN | Saves to the mailbox's own Drafts folder instead of sending |
 
 ## AI assistant (Phase 3)
 
-Conversations are private to the user who started them, and scoped to one business or to all of the user's businesses with AI access on. The model only reaches data through these server-side tools, each re-checking scope: `list_businesses`, `get_financial_summary`, `list_invoices`, `list_transactions`, `list_tasks`, `list_calendar_events`, `search_emails`, `read_email_thread`, `list_pending_approvals`, `create_task` (MEMBER), `draft_email_reply` (MEMBER, creates a pending approval). Email content is fenced as untrusted. At most 8 model steps per message. Every run is logged in `AiActivityLog` with tool calls and data sources.
+Conversations are private to the user who started them, and scoped to one business or to all of the user's businesses with AI access on. The model only reaches data through these server-side tools, each re-checking scope: `list_businesses`, `get_financial_summary`, `list_invoices`, `list_transactions`, `list_tasks`, `list_calendar_events`, `search_emails`, `read_email_thread`, `list_pending_approvals`, `create_task` (MEMBER), `draft_email_reply` (MEMBER, creates a pending approval), `search_whatsapp`, `read_whatsapp_conversation`, `draft_whatsapp_reply` (MEMBER, pending approval). Email content is fenced as untrusted. At most 8 model steps per message. Every run is logged in `AiActivityLog` with tool calls and data sources.
 
 | Method | Path | Notes |
 |---|---|---|
@@ -109,3 +109,27 @@ Conversations are private to the user who started them, and scoped to one busine
 | GET | `/assistant/conversations/:id` | Messages with `activity` (what the assistant looked at or did) |
 | POST | `/assistant/conversations/:id/messages` | `content` (1 to 4000 chars). Rate limited. 503 `ai_not_configured` without a key; 403 `ai_disabled` if no business in scope has AI access |
 | DELETE | `/assistant/conversations/:id` | Deletes it (audited) |
+
+## WhatsApp (Phase 4)
+
+Uses Meta's official WhatsApp Cloud API only. Free-form replies are only possible within 24 hours of the customer's last message (Meta's rule); outside that, the send is refused with 409 `window_closed`. Every outbound message goes through a `SEND_WHATSAPP` approval and the same `/approvals/:id/send` endpoint as email (explicit `confirm: true`, ADMIN, atomic claim). The demo number never contacts Meta.
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/whatsapp/numbers` | VIEWER | Connected numbers in your businesses, with unread counts |
+| POST | `/businesses/:businessId/whatsapp/numbers` | ADMIN | `phoneNumberId`. Checked with Meta using the server's token before anything is saved. 409 `already_connected` if any business has it |
+| DELETE | `/whatsapp/numbers/:id` | ADMIN | Disconnects: stops routing, deletes that number's conversations here and pending replies (audited) |
+| GET | `/whatsapp/conversations?businessId=&numberId=&filter=all\|unread\|needs_reply\|urgent&q=` | VIEWER | Up to 100, newest first, each with `lastMessage` and `window { open, closesAt }` |
+| GET | `/whatsapp/conversations/:id` | VIEWER | Messages (oldest first) and recent approvals with `effective`. Marks it read |
+| PATCH | `/whatsapp/conversations/:id` | MEMBER | `needsReply?, isUrgent?, unread?` |
+| POST | `/whatsapp/conversations/:id/analyse` | MEMBER | Claude summary, intent, urgency and action items. Rate limited |
+| POST | `/whatsapp/conversations/:id/draft` | MEMBER | `instructions?`. Claude drafts a reply into a pending approval. Nothing is sent |
+| POST | `/whatsapp/conversations/:id/reply` | MEMBER | `body`. Your own text, saved as a pending approval to review and send |
+| POST | `/whatsapp/conversations/:id/tasks` | MEMBER | `title, dueAt?`. Task linked to the conversation |
+
+### Webhook (called by Meta, not the web app)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/whatsapp/webhook` | Verification handshake: echoes `hub.challenge` only when `hub.verify_token` equals `WHATSAPP_VERIFY_TOKEN` (constant-time compare), else 403 |
+| POST | `/whatsapp/webhook` | Requires a valid `X-Hub-Signature-256` HMAC of the raw body with `WHATSAPP_APP_SECRET`, else 401 and nothing is stored. Routed by `phone_number_id` to a connected number; unknown numbers and events older than 7 days are ignored; Meta retries are de-duplicated by message ID. No session or CSRF header (Meta can't send them); rate limited to 600/min |

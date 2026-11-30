@@ -163,6 +163,7 @@ model Business {
   aiActivity      AiActivityLog[]
   expenseCategories ExpenseCategory[]
   aiConversations AiConversation[]
+  whatsAppNumbers WhatsAppNumber[]
 }
 
 model Membership {
@@ -228,6 +229,7 @@ model Integration {
   business    Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   credential  OAuthCredential?
   emailAccounts EmailAccount[]
+  whatsAppNumbers WhatsAppNumber[]
 
   @@index([businessId, provider])
 }
@@ -324,22 +326,47 @@ model EmailThread {
 model WhatsAppConversation {
   id              String    @id @default(cuid())
   businessId      String
+  numberId        String?
   customerId      String?
   waContactId     String // customer's WhatsApp ID (phone)
   contactName     String?
-  optedIn         Boolean   @default(false) // consent record
+  // The customer messaged the business first, which allows replies within the 24h window.
+  optedIn         Boolean   @default(false)
   optedInAt       DateTime?
   // Free-form replies are only allowed within 24h of the last inbound message.
   lastInboundAt   DateTime?
+  lastMessageAt   DateTime  @default(now())
   isUrgent        Boolean   @default(false)
+  needsReply      Boolean   @default(false)
+  injectionSuspected Boolean @default(false)
   unreadCount     Int       @default(0)
   aiSummary       String?
+  aiAnalysis      Json?
+  aiAnalysedAt    DateTime?
   createdAt       DateTime  @default(now())
   business        Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  number          WhatsAppNumber? @relation(fields: [numberId], references: [id], onDelete: Cascade)
   customer        Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   messages        Message[]
 
   @@unique([businessId, waContactId])
+  @@index([businessId, lastMessageAt])
+}
+
+// A WhatsApp Business phone number connected to one business. Inbound webhooks
+// are routed to the business by phone_number_id.
+model WhatsAppNumber {
+  id            String      @id @default(cuid())
+  businessId    String
+  integrationId String
+  phoneNumberId String      @unique
+  displayPhone  String?
+  verifiedName  String?
+  isDemo        Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+  business      Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  integration   Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  conversations WhatsAppConversation[]
 }
 
 enum MessageChannel {
@@ -374,6 +401,7 @@ model Message {
   waConversation   WhatsAppConversation? @relation(fields: [waConversationId], references: [id], onDelete: Cascade)
 
   @@index([businessId, sentAt])
+  @@index([providerMessageId])
 }
 
 // ─────────────────────────── AI + approvals ───────────────────────────
@@ -431,6 +459,7 @@ model PendingApproval {
   editedPayload Json?
   aiResponseId String?        @unique
   emailThreadId String?
+  waConversationId String?
   providerDraftId String? // set when saved to the provider's Drafts folder
   isUrgent     Boolean        @default(false)
   decidedById  String?

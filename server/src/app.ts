@@ -1,3 +1,4 @@
+import rateLimit from "express-rate-limit";
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
@@ -19,6 +20,8 @@ import { aiRouter } from "./modules/ai/routes.js";
 import { emailRouter } from "./modules/email/routes.js";
 import { approvalsRouter } from "./modules/approvals/routes.js";
 import { assistantRouter } from "./modules/assistant/routes.js";
+import { whatsappRouter } from "./modules/whatsapp/routes.js";
+import { whatsappWebhook } from "./modules/whatsapp/webhook.js";
 
 export function createApp() {
   const app = express();
@@ -29,6 +32,8 @@ export function createApp() {
 
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, hsts: isProd }));
   app.use(cors({ origin: env.APP_ORIGIN, credentials: true }));
+  // Meta's webhook needs the raw body for signature checks and has no session, so it sits before the JSON parser and CSRF guard.
+  app.use("/api/whatsapp/webhook", rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: "draft-7", legacyHeaders: false }), whatsappWebhook);
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
   app.use("/api", apiLimiter, csrfGuard, loadSession);
@@ -47,6 +52,7 @@ export function createApp() {
   app.use("/api/ai", requireAuth, aiRouter);
   app.use("/api/approvals", requireAuth, approvalsRouter);
   app.use("/api/assistant", requireAuth, assistantRouter);
+  app.use("/api", requireAuth, whatsappRouter);
   app.use("/api", requireAuth, emailRouter);
   app.use("/api", requireAuth, tasksRouter);
 

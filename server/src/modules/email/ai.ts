@@ -71,7 +71,7 @@ async function logAi(userId: string, businessId: string, operation: string, thre
   });
 }
 
-async function structured<T extends z.ZodType>(schema: T, system: string, user: string, effort: "low" | "medium") {
+export async function structured<T extends z.ZodType>(schema: T, system: string, user: string, effort: "low" | "medium") {
   const r = await getClaude().beta.messages.parse({
     model: env.ANTHROPIC_MODEL,
     max_tokens: 8000,

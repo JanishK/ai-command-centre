@@ -26,6 +26,7 @@ const schema = z.object({
   WHATSAPP_ACCESS_TOKEN: z.string().optional().default(""),
   WHATSAPP_APP_SECRET: z.string().optional().default(""),
   WHATSAPP_VERIFY_TOKEN: z.string().optional().default(""),
+  WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).optional().default("v23.0"),
 });
 
 const parsed = schema.safeParse(process.env);
