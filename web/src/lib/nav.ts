@@ -9,7 +9,7 @@ export interface NavItem { to: string; label: string; icon: LucideIcon; phase?: 
 export const NAV: NavItem[] = [
   { to: "/", label: "Overview", icon: LayoutDashboard },
   { to: "/assistant", label: "AI Assistant", icon: Bot, phase: 3 },
-  { to: "/emails", label: "Emails", icon: Mail, phase: 2 },
+  { to: "/emails", label: "Emails", icon: Mail },
   { to: "/whatsapp", label: "WhatsApp", icon: MessageCircle, phase: 4 },
   { to: "/finances", label: "Finances", icon: Wallet, phase: 5 },
   { to: "/businesses", label: "Businesses", icon: Building2 },

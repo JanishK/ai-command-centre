@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
+import { aiConfigured } from "../../lib/anthropic.js";
 import { parse } from "../../lib/validate.js";
 import { aiLimiter } from "../../middleware/rateLimit.js";
 import { generateBriefing } from "./briefing.js";
@@ -8,7 +9,7 @@ import { generateBriefing } from "./briefing.js";
 export const aiRouter = Router();
 
 aiRouter.get("/status", (_req, res) => {
-  res.json({ configured: !!env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL });
+  res.json({ configured: aiConfigured(), model: env.ANTHROPIC_MODEL });
 });
 
 aiRouter.post("/briefing", aiLimiter, async (req, res) => {

@@ -2,7 +2,7 @@
 
 A secure, multi-business operating system with Claude as the owner's executive assistant.
 
-**Status: Phase 1 (foundation) complete.** Authentication with MFA, isolated business workspaces, the overview dashboard, tasks, notifications, security settings, integration setup guides, demo mode and the Claude daily briefing all work locally. Email, WhatsApp, finance import, calendar and documents arrive in later phases. This is not yet production-secure; see [docs/ANALYSIS.md](docs/ANALYSIS.md#3-security-risks-and-controls) for what remains.
+**Status: Phase 2 (email centre) complete.** On top of the Phase 1 foundation (MFA, isolated business workspaces, dashboard, tasks, notifications, security settings, demo mode, Claude daily briefing), you can now connect Gmail and Outlook inboxes with read-only OAuth, read them in one unified inbox with search and filters, see phishing and prompt-injection warnings, have Claude summarise and triage threads, turn action items into tasks, and have Claude draft replies that wait for your approval. Nothing is ever sent without you confirming it; sending is a separate permission per mailbox. WhatsApp, finance import, calendar and documents arrive in later phases. This is not yet production-secure; see [docs/ANALYSIS.md](docs/ANALYSIS.md#3-security-risks-and-controls) for what remains.
 
 - [Analysis, architecture, security, schema and integrations](docs/ANALYSIS.md)
 - [API reference](docs/API.md)
@@ -32,9 +32,20 @@ npm run dev
 
 Open **http://localhost:5173** (use `localhost`, not `127.0.0.1`: the API only accepts requests from the configured `APP_ORIGIN`). Create an account; you'll be taken straight to two-factor setup. Then either add a real business or press **Explore with demo data**.
 
-### Turn on the AI briefing
+### Turn on Claude
 
-Create an API key at [console.anthropic.com](https://console.anthropic.com/) and set `ANTHROPIC_API_KEY` in `server/.env`, then restart. The key is used only by the server. A Claude.ai chat subscription doesn't include API access for external apps.
+Create an API key at [console.anthropic.com](https://console.anthropic.com/) and set `ANTHROPIC_API_KEY` in `server/.env`, then restart. This enables the daily briefing, email summaries and triage, and draft replies. The key is used only by the server. A Claude.ai chat subscription doesn't include API access for external apps.
+
+### Connect Gmail or Outlook
+
+1. Create an OAuth app with Google and/or Microsoft. The Integrations page in the app has the step-by-step guide for each.
+2. Register the redirect URI `http://localhost:5173/oauth/callback/google` (or `/microsoft`).
+3. Put the client ID and secret in `server/.env` and restart.
+4. In the app, open **Integrations**, choose the business, press **Connect**. Access starts read-only. **Enable sending** asks the provider separately for compose/send permission for that one mailbox.
+
+Disconnecting deletes the tokens and synced mail. Google access is also revoked at Google; Microsoft has no revoke API, so remove consent at myapps.microsoft.com if you want that too.
+
+The demo data includes a fictional inbox (with a phishing email and a prompt-injection email) so you can try the email centre without connecting anything. Replies "sent" from it are recorded but never delivered.
 
 ## Tests
 
@@ -43,7 +54,7 @@ createdb command_centre_test   # once (or via psql: CREATE DATABASE command_cent
 npm test
 ```
 
-22 integration tests run against a real PostgreSQL test database: password policy, CSRF and origin checks, cookie flags, generic login errors, lockout, the full MFA lifecycle including single-use recovery codes, logout and session revocation, password-change session invalidation, cross-business isolation (read, edit, delete, tasks, dashboard), viewer permissions, delete confirmation, audit logging, demo data accuracy, and honest "not connected" reporting. The test setup refuses to wipe any database whose name doesn't end in `_test`.
+48 tests run against a real PostgreSQL test database. Phase 1: password policy, CSRF and origin checks, cookie flags, generic login errors, lockout, the full MFA lifecycle, session revocation, cross-business isolation, viewer permissions, audit logging, demo data accuracy and honest "not connected" reporting. Phase 2: OAuth state binding (wrong session, reuse, expiry, PKCE), token encryption and refresh, Gmail/Graph message parsing, MIME header-injection safety, phishing and injection heuristics, email tenant isolation, the approval workflow (no send without confirmation, extra confirmation for new recipients, role checks, no double send), and AI calls with a stubbed Claude client so they run without a key. The test setup refuses to wipe any database whose name doesn't end in `_test`.
 
 ## Scripts
 

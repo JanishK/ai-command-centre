@@ -1,5 +1,6 @@
 import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
+import { syncAccount } from "../email/sync.js";
 
 // DEMO DATA. Every business created here has isDemo = true, every transaction
 // has source = DEMO, and the UI labels all of it. It's fictional and exists
@@ -112,6 +113,17 @@ export async function loadDemoData(userId: string) {
       { userId, type: "UPCOMING_PAYMENT", title: "Supplier payment due in 3 days (Demo)", body: "SUP-300 to Coffee beans supplier.", link: "/finances" },
     ],
   });
+
+  // Demo inbox for the first business. Uses the DEMO provider: no real mail
+  // service is contacted and "sent" replies are never delivered.
+  const coffee = await prisma.business.findFirstOrThrow({ where: { isDemo: true, name: DEMO_BUSINESSES[0]!.name, memberships: { some: { userId } } } });
+  const integration = await prisma.integration.create({
+    data: { businessId: coffee.id, provider: "DEMO", status: "CONNECTED", displayName: "Demo inbox", scopes: "demo", connectedAt: new Date(), connectedById: userId },
+  });
+  const account = await prisma.emailAccount.create({
+    data: { businessId: coffee.id, integrationId: integration.id, provider: "DEMO", address: "hello@northside-coffee.example", label: "Demo inbox", canSend: true },
+  });
+  await syncAccount(account.id);
 
   return { created: DEMO_BUSINESSES.length, message: "Demo data loaded." };
 }

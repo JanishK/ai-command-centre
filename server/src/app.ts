@@ -16,6 +16,8 @@ import { tasksRouter } from "./modules/tasks/routes.js";
 import { integrationsRouter } from "./modules/integrations/routes.js";
 import { demoRouter } from "./modules/demo/routes.js";
 import { aiRouter } from "./modules/ai/routes.js";
+import { emailRouter } from "./modules/email/routes.js";
+import { approvalsRouter } from "./modules/approvals/routes.js";
 
 export function createApp() {
   const app = express();
@@ -42,6 +44,8 @@ export function createApp() {
   app.use("/api/integrations", requireAuth, integrationsRouter);
   app.use("/api/demo", requireAuth, demoRouter);
   app.use("/api/ai", requireAuth, aiRouter);
+  app.use("/api/approvals", requireAuth, approvalsRouter);
+  app.use("/api", requireAuth, emailRouter);
   app.use("/api", requireAuth, tasksRouter);
 
   app.use("/api", (_req, _res, next) => next(notFound("Unknown endpoint")));

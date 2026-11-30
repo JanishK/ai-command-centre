@@ -1,7 +1,7 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
 import { HttpError } from "../../lib/errors.js";
+import { aiConfigured, getClaude, toHttpError } from "../../lib/anthropic.js";
 import { buildOverview, scopedBusinessIds } from "../dashboard/service.js";
 
 const SYSTEM_PROMPT = `You are the executive assistant inside a business owner's command centre.
@@ -16,13 +16,8 @@ Rules:
 
 Format in Markdown with these headings: Summary, Money, Deadlines and payments, Tasks, Watch-outs, Recommended priorities for today. Keep it under 350 words.`;
 
-let client: Anthropic | null = null;
-const getClient = () => (client ??= new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }));
-
 export async function generateBriefing(userId: string, businessId?: string) {
-  if (!env.ANTHROPIC_API_KEY) {
-    throw new HttpError(503, "Claude isn't configured yet. Add ANTHROPIC_API_KEY to server/.env and restart the server. See Integrations for steps.", "ai_not_configured");
-  }
+  if (!aiConfigured()) getClaude(); // throws the setup message
   // Data minimisation: only businesses with AI access enabled, and only aggregates.
   // No raw email/WhatsApp bodies or customer personal data are sent in Phase 1.
   const ids = await scopedBusinessIds(userId, businessId, { aiOnly: true });
@@ -44,7 +39,7 @@ export async function generateBriefing(userId: string, businessId?: string) {
 
   const started = Date.now();
   try {
-    const response = await getClient().beta.messages.create({
+    const response = await getClaude().beta.messages.create({
       model: env.ANTHROPIC_MODEL,
       max_tokens: 4000,
       thinking: { type: "adaptive" },
@@ -69,10 +64,6 @@ export async function generateBriefing(userId: string, businessId?: string) {
     await prisma.aiActivityLog.create({
       data: { userId, operation: "daily_briefing", model: env.ANTHROPIC_MODEL, success: false, blockedReason: e instanceof Error ? e.message.slice(0, 300) : "unknown", dataSources: { businessIds: ids } },
     });
-    if (e instanceof HttpError) throw e;
-    if (e instanceof Anthropic.AuthenticationError) throw new HttpError(502, "Anthropic rejected the API key. Check ANTHROPIC_API_KEY.", "ai_auth");
-    if (e instanceof Anthropic.RateLimitError) throw new HttpError(429, "Claude is rate limited right now. Try again shortly.", "ai_rate_limited");
-    if (e instanceof Anthropic.APIError) throw new HttpError(502, `Claude request failed (${e.status ?? "network"}).`, "ai_error");
-    throw e;
+    throw toHttpError(e);
   }
 }

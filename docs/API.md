@@ -1,4 +1,4 @@
-# API reference (Phase 1)
+# API reference (Phases 1 and 2)
 
 Base path: `/api`. JSON in and out. Errors are `{ "error": { "code", "message", "details?" } }`.
 
@@ -62,9 +62,38 @@ Rate limits (per IP): credential routes 20 / 15 min, MFA routes 10 / 5 min, API 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/dashboard?businessId=` | Overview aggregates. Unconnected sources report `connected: false`. Money in minor units. |
-| GET | `/integrations` | Catalogue with `appConfigured` and real connections (none until OAuth flows ship) |
+| GET | `/integrations` | Catalogue with `appConfigured`, `connectFlowAvailable` and real connections |
 | GET | `/ai/status` | `{ configured, model }` |
 | POST | `/ai/briefing` | `businessId?`. 503 `ai_not_configured` without a key. Sends aggregates only. |
 | POST | `/demo` | Loads 3 labelled demo businesses |
 | DELETE | `/demo` | Removes them |
 | GET | `/health` | Liveness |
+
+## Email (Phase 2)
+
+Email content is untrusted. It's shown as plain text (HTML is never rendered) and fenced as data when given to Claude. No AI call has tools, so an email can't trigger an action.
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| POST | `/businesses/:businessId/email/connect/:provider` | ADMIN | `provider` = `google` or `microsoft`. Returns `{ authUrl }` with read-only scopes, PKCE and a single-use state bound to your session. 409 `provider_not_configured` without app credentials |
+| POST | `/email/oauth/:provider/complete` | ADMIN | `{ code, state }` from the web callback page `/oauth/callback/:provider`. Exchanges the code, encrypts tokens, creates the account and starts a sync |
+| POST | `/email/accounts/:id/enable-send` | ADMIN | Returns `{ authUrl }` asking only for compose/send scopes for this mailbox |
+| DELETE | `/email/accounts/:id` | ADMIN | Revokes at Google (Microsoft: `not_supported`), deletes tokens, account and synced mail |
+| GET | `/email/accounts` | VIEWER | Accounts across your businesses, with unread inbox counts |
+| POST | `/email/accounts/:id/sync` | MEMBER | Syncs the last 30 days now. Lost access marks the account `NEEDS_REAUTH` and notifies you |
+| GET | `/email/threads` | VIEWER | `businessId?, accountId?, folder=inbox\|sent\|spam\|archived\|all, filter=all\|unread\|important\|needs_reply\|phishing, category?, q?` (searches subject, participants and body). Max 100 |
+| GET | `/email/threads/:id` | VIEWER | Thread with messages and its approvals. Marks it read locally |
+| PATCH | `/email/threads/:id` | MEMBER | `isUnread?, isImportant?, isArchived?` (local state only, nothing changes in the mailbox) |
+| POST | `/email/threads/:id/analyse` | MEMBER | Claude summary, category, urgency, needs-reply, sender, phishing risk, action items, deadlines. Local heuristics can only raise risk |
+| POST | `/email/threads/:id/draft` | MEMBER | `instructions?`. Claude drafts a reply, saved as a `SEND_EMAIL` approval. Nothing is sent |
+| POST | `/email/threads/:id/tasks` | MEMBER | `title, dueAt?`. Task linked to the email |
+
+## Approvals (Phase 2)
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/approvals?status=PENDING\|all&businessId=` | VIEWER | Each item has `effective` (the payload with your edits applied) and its thread |
+| PATCH | `/approvals/:id` | MEMBER | Edit `to, cc, subject, body` (validated; headers sanitised) |
+| POST | `/approvals/:id/reject` | MEMBER | |
+| POST | `/approvals/:id/send` | ADMIN | `{ confirm: true, acknowledgeNewRecipients? }`. 409 `new_recipients` if anyone isn't already in the thread, until acknowledged. Claimed atomically so it can't send twice; on failure it returns to pending with the reason. Requires the mailbox to have send permission |
+| POST | `/approvals/:id/save-draft` | ADMIN | Saves to the mailbox's own Drafts folder instead of sending |

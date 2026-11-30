@@ -211,8 +211,30 @@ export function OverviewPage() {
             </div>
           </Card>
 
+          {d?.email.connected && (
+            <Card>
+              <CardHeader icon={Mail} title="Emails needing attention" description={`${d.email.needsReply} need a reply · ${d.approvals.pending} draft${d.approvals.pending === 1 ? "" : "s"} awaiting approval`}
+                action={<Link to="/emails"><Button size="sm" variant="ghost">Open inbox</Button></Link>} />
+              <div className="px-3 pb-3">
+                {d.email.attention.length ? (
+                  <ul>
+                    {d.email.attention.map((t) => (
+                      <li key={t.id}>
+                        <Link to={`/emails?thread=${t.id}`} className="block rounded-lg px-2 py-2 hover:bg-surface-2">
+                          <p className={cn("truncate text-[13.5px]", t.isUnread && "font-medium")}>{t.subject}</p>
+                          <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted">{t.participants} · {relative(t.lastMessageAt)} {t.business.isDemo && <DemoBadge />}</p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="px-2 text-[13px] text-muted">Nothing urgent in your inboxes.</p>}
+                {d.approvals.pending > 0 && <Link to="/emails?tab=approvals" className="mt-1 block px-2 text-xs font-medium text-accent hover:underline">Review {d.approvals.pending} draft{d.approvals.pending === 1 ? "" : "s"} →</Link>}
+              </div>
+            </Card>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
-            <ChannelCard icon={Mail} label="Email" state={d?.email} metric={d?.email.connected ? `${d.email.unread} unread` : undefined} />
+            <ChannelCard icon={Mail} label="Email" state={d?.email} metric={d?.email.connected ? `${d.email.unread} unread` : undefined} sub={d?.email.connected ? `${d.email.needsReply} need reply` : undefined} />
             <ChannelCard icon={MessageCircle} label="WhatsApp" state={d?.whatsapp} metric={d?.whatsapp.connected ? `${d.whatsapp.pending} pending` : undefined} />
           </div>
 
@@ -240,12 +262,12 @@ export function OverviewPage() {
   );
 }
 
-function ChannelCard({ icon: Icon, label, state, metric }: { icon: typeof Mail; label: string; state?: { connected: boolean }; metric?: string }) {
+function ChannelCard({ icon: Icon, label, state, metric, sub }: { icon: typeof Mail; label: string; state?: { connected: boolean }; metric?: string; sub?: string }) {
   return (
     <Card className="p-4">
       <Icon className="size-4 text-muted" />
       <p className="mt-2 text-[13px] font-medium">{label}</p>
-      {state?.connected ? <p className="text-lg font-semibold tabular">{metric}</p> : (
+      {state?.connected ? <><p className="text-lg font-semibold tabular">{metric}</p>{sub && <p className="text-xs text-muted">{sub}</p>}</> : (
         <Link to="/integrations" className="mt-0.5 block text-xs text-muted hover:text-text hover:underline">Not connected · Set up</Link>
       )}
     </Card>

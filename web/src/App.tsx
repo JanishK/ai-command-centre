@@ -11,6 +11,8 @@ import { NotificationsPage } from "@/pages/Notifications";
 import { IntegrationsPage } from "@/pages/Integrations";
 import { SecurityPage } from "@/pages/Security";
 import { ComingSoonPage } from "@/pages/ComingSoon";
+import { EmailsPage } from "@/pages/Emails";
+import { OAuthCallbackPage } from "@/pages/OAuthCallback";
 
 function Protected() {
   const { data, isLoading } = useMe();
@@ -33,7 +35,8 @@ export function App() {
         <Route path="integrations" element={<IntegrationsPage />} />
         <Route path="security" element={<SecurityPage />} />
         <Route path="assistant" element={<ComingSoonPage section="assistant" />} />
-        <Route path="emails" element={<ComingSoonPage section="emails" />} />
+        <Route path="emails" element={<EmailsPage />} />
+        <Route path="oauth/callback/:provider" element={<OAuthCallbackPage />} />
         <Route path="whatsapp" element={<ComingSoonPage section="whatsapp" />} />
         <Route path="finances" element={<ComingSoonPage section="finances" />} />
         <Route path="calendar" element={<ComingSoonPage section="calendar" />} />

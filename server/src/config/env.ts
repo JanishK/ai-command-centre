@@ -19,6 +19,9 @@ const schema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().optional().default(""),
   MICROSOFT_CLIENT_ID: z.string().optional().default(""),
   MICROSOFT_CLIENT_SECRET: z.string().optional().default(""),
+  MICROSOFT_TENANT_ID: z.string().regex(/^[\w.-]+$/).optional().default("common"),
+  // How often connected mailboxes are synced in the background (0 = off).
+  EMAIL_SYNC_MINUTES: z.coerce.number().int().min(0).max(1440).default(5),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(""),
   WHATSAPP_ACCESS_TOKEN: z.string().optional().default(""),
   WHATSAPP_APP_SECRET: z.string().optional().default(""),

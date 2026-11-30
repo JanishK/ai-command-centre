@@ -1,6 +1,6 @@
 # AI Business Command Centre: analysis and Phase 1 plan
 
-Status: Phase 1 (foundation) is built and runs locally. Nothing in this document claims the platform is production-secure; that requires the Phase 7 testing and an independent review.
+Status: Phases 1 (foundation) and 2 (email centre) are built and run locally. Nothing in this document claims the platform is production-secure; that requires the Phase 7 testing and an independent review.
 
 ## 1. Requirements analysis
 
@@ -72,14 +72,14 @@ Key decisions:
 | Session theft / fixation | Account takeover | httpOnly + SameSite=Strict + `__Host-` cookie in prod, hashed tokens, rotation after MFA, 30 min idle / 12 h absolute expiry, revoke-one / revoke-all, password change kills other sessions (**done**) |
 | CSRF | Actions as the user | SameSite=Strict, required custom header, Origin check, CORS locked to app origin (**done, tested**) |
 | Cross-tenant data access (IDOR) | Business data leak | Membership guard on every business route, queries scoped by businessId, 404 on foreign IDs, role ranks (**done, tested**). Postgres row-level security as a second layer (**Phase 7**) |
-| OAuth token theft | Mailbox / calendar takeover | AES-256-GCM application encryption, key from secrets manager, key versioning, revoke + delete on disconnect, read-only scopes first (**schema done, flows Phase 2**) |
-| Prompt injection via email/WhatsApp/docs | Data exfiltration, unwanted sends | AI gateway, data-not-instructions framing, allow-listed tools, structured actions, human approval, logging (**partial now, full Phase 3**) |
+| OAuth token theft | Mailbox / calendar takeover | AES-256-GCM application encryption, key from secrets manager, key versioning, revoke + delete on disconnect, read-only scopes first, send scopes requested separately per mailbox, PKCE + session-bound single-use OAuth state, automatic refresh and re-auth on loss (**done, tested**) |
+| Prompt injection via email/WhatsApp/docs | Data exfiltration, unwanted sends | Email fenced as untrusted data, no tools on email AI calls, structured (schema-validated) outputs, local injection detector with a warning banner, HTML never rendered, human approval, logging (**done for email**; assistant tools in Phase 3) |
 | AI hallucinated figures | Bad decisions | Only aggregates from DB are given to the model; prompt forbids invented numbers; UI shows "—" not zeros when there's no data (**done**) |
-| Unauthorised outbound messages | Reputational/legal harm | `PendingApproval` with server-side execution; WhatsApp 24h window + consent tracked (**schema done, Phase 2/4**) |
+| Unauthorised outbound messages | Reputational/legal harm | `PendingApproval` with server-side execution: explicit confirm, extra confirmation for new recipients, ADMIN to send, atomic claim against double send, demo inbox never delivers (**done for email, tested**); WhatsApp 24h window + consent (**Phase 4**) |
 | Webhook spoofing (WhatsApp) | Fake messages | X-Hub-Signature-256 HMAC verification with app secret, verify-token handshake, replay window (**Phase 4**) |
 | Malicious file uploads | Malware, XSS | Private bucket, content-type sniffing, size limits, AV scan, never served inline from app origin (**Phase 6**) |
 | Secrets in code / frontend | Key leak | Env validation at boot, `.env` git-ignored, no keys in the SPA, secrets manager in prod (**done**) |
-| Dependency vulnerabilities | RCE / supply chain | Lockfile and `npm audit`. At build time it reports 4 high-severity advisories, all in the Prisma CLI's build tooling (a ReDoS in its `effect` dependency), not in code the running API uses. The fix is the Prisma 7 upgrade (breaking change), scheduled early in Phase 2. Dependabot/Snyk in CI (**Phase 7**) |
+| Dependency vulnerabilities | RCE / supply chain | Lockfile and `npm audit`: 0 vulnerabilities after the Prisma 7 upgrade (driver adapter, generated client in `server/src/generated`). Dependabot/Snyk in CI (**Phase 7**) |
 | Insider / audit gaps | Undetected misuse | Append-only `AuditLog` for auth, MFA, business, task and demo actions; AI activity log (**done**) |
 | Data protection (UK GDPR) | Fines, trust | Data export and account deletion (**done**); per-business AI opt-out (**done**); retention settings field (**schema done**); DPIA, ROPA and processor DPAs (Anthropic, Google, Microsoft, Meta) (**before launch**) |
 
@@ -87,7 +87,7 @@ Not done yet and required before production: HTTPS termination and HSTS at the e
 
 ## 4. Database schema
 
-The full schema is in `server/prisma/schema.prisma` (30 models, migrated). Summary:
+The full schema is in `server/prisma/schema.prisma` (31 models including `OAuthState`, migrated). Summary:
 
 - **Identity:** `User`, `Session`, `LoginEvent`, `RecoveryCode`, `Passkey`
 - **Tenancy & access:** `Business`, `Membership` (role: OWNER, ADMIN, MEMBER, VIEWER), `ImportantDate`
@@ -149,8 +149,11 @@ The Integrations page in the app shows these steps per provider and only ever re
 - Demo mode with labelled sample data
 - Light and dark mode, responsive layout
 
+- Email centre on the demo inbox: unified inbox, search, filters, phishing and injection warnings, approval queue, edit and approve replies (demo replies are never delivered)
+
 **Works as soon as you add an Anthropic API key:**
 - AI daily briefing on the Overview
+- Email summaries, triage, action items and deadlines, draft replies for approval
 
 **Built in later phases without third-party approval:**
 - CSV and bank statement import, expense categories, financial reports and filters (Phase 5)
@@ -158,8 +161,8 @@ The Integrations page in the app shows these steps per provider and only ever re
 - AI assistant chat over your own data (Phase 3)
 
 **Needs third-party setup or approval:**
-- Gmail / Google Workspace and Google Calendar (Google OAuth; verification for wider use)
-- Outlook / Microsoft 365 (Entra app registration)
+- Gmail / Google Workspace (built; needs your Google OAuth client. Test-user mode works for your own accounts; verification for wider use). Google Calendar in a later phase
+- Outlook / Microsoft 365 (built; needs your Entra app registration)
 - WhatsApp (Meta business verification, number, webhook on public HTTPS)
 - Automatic bank feeds (Open Banking provider)
 - Outbound email for invites and password reset (email provider)

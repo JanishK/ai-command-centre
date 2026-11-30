@@ -27,8 +27,38 @@ export interface Overview {
   };
   tasks: { open: (Omit<Task, "description" | "completedAt" | "source">)[]; dueTodayOrOverdue: number };
   calendar: { upcoming: { id: string; title: string; startsAt: string; endsAt: string; location: string | null; business: { name: string; isDemo: boolean } }[]; connected: boolean };
-  email: { connected: false } | { connected: true; unread: number; important: number };
+  email: { connected: false } | { connected: true; unread: number; important: number; needsReply: number; attention: { id: string; subject: string; participants: string; lastMessageAt: string; category: string; isUnread: boolean; business: { name: string; isDemo: boolean } }[] };
   whatsapp: { connected: false } | { connected: true; pending: number };
   approvals: { pending: number };
   notifications: { unread: number; recent: Notification[] };
+}
+
+export type EmailProvider = "GOOGLE" | "MICROSOFT" | "DEMO" | "IMAP";
+export interface EmailAccount {
+  id: string; address: string; provider: EmailProvider; canSend: boolean; lastSyncAt: string | null; syncError: string | null; businessId: string;
+  business: { name: string; brandColor: string; isDemo: boolean }; integration: { status: string; scopes: string }; _count: { threads: number };
+}
+export interface PhishingSignals { score: number; reasons: string[] }
+export interface EmailThreadSummary {
+  id: string; subject: string; snippet: string | null; category: string; isImportant: boolean; isUnread: boolean; needsReply: boolean; folder: string; isArchived: boolean;
+  participants: string; lastMessageAt: string; aiSummary: string | null; injectionSuspected: boolean; phishingSignals: PhishingSignals | null; businessId: string;
+  emailAccount: { id: string; address: string; provider: EmailProvider }; business: { name: string; brandColor: string; isDemo: boolean }; _count: { messages: number };
+}
+export interface EmailAnalysis {
+  summary: string; category: string; isUrgent: boolean; needsReply: boolean; senderImportance: "low" | "normal" | "high"; senderDescription: string;
+  phishingRisk: "none" | "low" | "medium" | "high"; phishingReasons: string[]; injectionAttempt: boolean; actionItems: string[];
+  deadlines: { description: string; date: string; quote: string }[]; isPaymentRequest: boolean; isOpportunity: boolean;
+}
+export interface EmailMessage { id: string; direction: "INBOUND" | "OUTBOUND"; fromName: string | null; fromAddress: string | null; toAddresses: string | null; ccAddresses: string | null; subject: string | null; bodyText: string; sentAt: string }
+export interface EmailThreadDetail extends Omit<EmailThreadSummary, "_count" | "emailAccount"> {
+  aiAnalysis: EmailAnalysis | null; aiAnalysedAt: string | null; messages: EmailMessage[];
+  emailAccount: { id: string; address: string; provider: EmailProvider; canSend: boolean };
+}
+export interface EmailDraftPayload { emailAccountId: string; to: string[]; cc: string[]; subject: string; body: string; assumptions?: string[] }
+export interface Approval {
+  id: string; businessId: string; action: string; status: string; isUrgent: boolean; createdAt: string; failureReason: string | null; providerDraftId: string | null;
+  emailThreadId: string | null; effective: EmailDraftPayload | null; editedPayload: unknown;
+  business?: { name: string; brandColor: string; isDemo: boolean };
+  thread?: { id: string; subject: string; emailAccount: { address: string; provider: EmailProvider; canSend: boolean } } | null;
+  aiResponse?: { model: string; createdAt: string } | null;
 }

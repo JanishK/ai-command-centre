@@ -30,8 +30,7 @@ integrationsRouter.get("/", async (req, res) => {
       label: c.label,
       phase: c.phase,
       appConfigured: c.appConfigured(),
-      // Phase 1 ships no OAuth flows, so nothing can be CONNECTED yet.
-      connectFlowAvailable: c.provider === "ANTHROPIC",
+            connectFlowAvailable: ["ANTHROPIC", "GOOGLE", "MICROSOFT"].includes(c.provider),
       connections: rows.filter((r) => r.provider === c.provider),
     })),
   });

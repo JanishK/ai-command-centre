@@ -63,14 +63,22 @@ export async function buildOverview(userId: string, businessIds: string[]) {
       WHERE "businessId" = ANY(${businessIds}) AND "occurredAt" >= ${sixMonthsAgo}
       GROUP BY 1, 2 ORDER BY 1`,
     prisma.transaction.groupBy({ by: ["businessId", "type"], where: { ...where, occurredAt: { gte: thisMonth, lt: nextMonth } }, _sum: { amountMinor: true } }),
-    prisma.integration.count({ where: { ...where, provider: { in: ["GOOGLE", "MICROSOFT", "IMAP"] }, status: "CONNECTED" } }),
+    prisma.integration.count({ where: { ...where, provider: { in: ["GOOGLE", "MICROSOFT", "IMAP", "DEMO"] }, status: "CONNECTED" } }),
     prisma.integration.count({ where: { ...where, provider: "WHATSAPP", status: "CONNECTED" } }),
     prisma.pendingApproval.count({ where: { ...where, status: "PENDING" } }),
-    prisma.emailThread.count({ where: { ...where, isUnread: true } }),
+    prisma.emailThread.count({ where: { ...where, isUnread: true, isArchived: false, folder: "INBOX" } }),
     prisma.emailThread.count({ where: { ...where, isImportant: true, isUnread: true } }),
     prisma.whatsAppConversation.count({ where: { ...where, unreadCount: { gt: 0 } } }),
     prisma.transaction.count({ where }),
   ]);
+  const attentionEmails = emailIntegrations > 0
+    ? await prisma.emailThread.findMany({
+        where: { ...where, isArchived: false, folder: "INBOX", OR: [{ needsReply: true }, { isImportant: true, isUnread: true }], NOT: { category: { in: ["SPAM", "PHISHING_SUSPECTED"] } } },
+        orderBy: { lastMessageAt: "desc" }, take: 5,
+        select: { id: true, subject: true, participants: true, lastMessageAt: true, category: true, isUnread: true, business: { select: { name: true, isDemo: true } } },
+      })
+    : [];
+  const needsReplyCount = emailIntegrations > 0 ? await prisma.emailThread.count({ where: { ...where, needsReply: true, isArchived: false } }) : 0;
 
   const sum = (type: "INCOME" | "EXPENSE") => monthTotals.find((t) => t.type === type)?._sum.amountMinor ?? 0;
   const months = Array.from({ length: 6 }, (_, i) => monthStart(now, i - 5));
@@ -109,7 +117,7 @@ export async function buildOverview(userId: string, businessIds: string[]) {
     },
     tasks: { open: openTasks, dueTodayOrOverdue: dueToday },
     calendar: { upcoming: upcomingEvents, connected: false },
-    email: emailIntegrations > 0 ? { connected: true, unread: unreadEmail, important: importantEmail } : { connected: false },
+    email: emailIntegrations > 0 ? { connected: true, unread: unreadEmail, important: importantEmail, needsReply: needsReplyCount, attention: attentionEmails } : { connected: false },
     whatsapp: waIntegrations > 0 ? { connected: true, pending: waPending } : { connected: false },
     approvals: { pending: pendingApprovals },
     notifications: { unread: unreadNotifications, recent: recentNotifications },

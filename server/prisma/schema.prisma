@@ -197,6 +197,7 @@ enum IntegrationProvider {
   IMAP
   OPEN_BANKING
   ANTHROPIC
+  DEMO // labelled sandbox mailbox used by demo mode; never contacts a real provider
 }
 
 enum IntegrationStatus {
@@ -219,6 +220,7 @@ model Integration {
   lastSyncAt  DateTime?
   lastError   String?
   connectedAt DateTime?
+  connectedById String?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   business    Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
@@ -248,15 +250,27 @@ model EmailAccount {
   id            String       @id @default(cuid())
   businessId    String
   integrationId String
+  provider      IntegrationProvider
   address       String
   label         String?
   canSend       Boolean      @default(false) // send scope granted separately
+  syncCursor    String? // Gmail historyId / Graph deltaLink
+  lastSyncAt    DateTime?
+  syncError     String?
   createdAt     DateTime     @default(now())
   business      Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
   integration   Integration  @relation(fields: [integrationId], references: [id], onDelete: Cascade)
   threads       EmailThread[]
 
   @@unique([businessId, address])
+}
+
+enum EmailFolder {
+  INBOX
+  SENT
+  DRAFTS
+  SPAM
+  OTHER
 }
 
 enum EmailCategory {
@@ -282,8 +296,17 @@ model EmailThread {
   isImportant    Boolean       @default(false)
   isUnread       Boolean       @default(true)
   needsReply     Boolean       @default(false)
+  folder         EmailFolder   @default(INBOX)
+  isArchived     Boolean       @default(false) // local archive (provider unchanged with read-only scopes)
+  participants   String        @default("") // comma-separated addresses, for display/search
   lastMessageAt  DateTime
+  // Local, non-AI security signals computed at sync time.
+  phishingSignals   Json?
+  injectionSuspected Boolean    @default(false)
+  // AI analysis (structured output from Claude)
   aiSummary      String?
+  aiAnalysis     Json?
+  aiAnalysedAt   DateTime?
   customerId     String?
   business       Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
   emailAccount   EmailAccount  @relation(fields: [emailAccountId], references: [id], onDelete: Cascade)
@@ -336,7 +359,10 @@ model Message {
   emailThreadId    String?
   waConversationId String?
   providerMessageId String?
+  internetMessageId String? // RFC 5322 Message-ID, used for reply threading
+  fromName         String?
   fromAddress      String?
+  ccAddresses      String?
   toAddresses      String?
   subject          String?
   bodyText         String
@@ -402,6 +428,8 @@ model PendingApproval {
   payload      Json // validated, structured action (never free text)
   editedPayload Json?
   aiResponseId String?        @unique
+  emailThreadId String?
+  providerDraftId String? // set when saved to the provider's Drafts folder
   isUrgent     Boolean        @default(false)
   decidedById  String?
   decidedAt    DateTime?
@@ -413,6 +441,25 @@ model PendingApproval {
   decidedBy    User?          @relation("ApprovalDecider", fields: [decidedById], references: [id], onDelete: SetNull)
 
   @@index([businessId, status])
+  @@index([emailThreadId])
+}
+
+// Server-side OAuth state. Bound to the session that started the flow, single
+// use, 10 minute expiry, and carries the PKCE verifier (encrypted).
+model OAuthState {
+  id            String              @id @default(cuid())
+  stateHash     String              @unique
+  sessionId     String
+  userId        String
+  businessId    String
+  provider      IntegrationProvider
+  purpose       String // "connect" | "enable_send"
+  emailAccountId String?
+  codeVerifierEnc String
+  expiresAt     DateTime
+  createdAt     DateTime            @default(now())
+
+  @@index([userId])
 }
 
 model AiActivityLog {

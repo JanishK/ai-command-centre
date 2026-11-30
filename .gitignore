@@ -8,3 +8,4 @@ coverage/
 .DS_Store
 server/uploads/
 server/src/generated/
+*.tsbuildinfo

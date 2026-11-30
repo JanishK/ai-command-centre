@@ -1,12 +1,18 @@
 import { env } from "./config/env.js";
 import { createApp } from "./app.js";
 import { prisma } from "./lib/prisma.js";
+import { syncAllConnected } from "./modules/email/sync.js";
 
 const app = createApp();
 const server = app.listen(env.PORT, "127.0.0.1", () => {
   console.log(`API listening on http://127.0.0.1:${env.PORT} (${env.NODE_ENV})`);
   if (!env.ANTHROPIC_API_KEY) console.log("Claude is not configured (ANTHROPIC_API_KEY empty): AI briefing will show setup steps.");
 });
+
+// Background mailbox sync (read-only). A job queue replaces this when running more than one instance.
+if (env.EMAIL_SYNC_MINUTES > 0) {
+  setInterval(() => void syncAllConnected(), env.EMAIL_SYNC_MINUTES * 60_000).unref();
+}
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {

@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Bot, ChevronDown, Landmark, Mail, MessageCircle, Server, type LucideIcon } from "lucide-react";
-import { get } from "@/lib/api";
-import { Alert, Badge, Card, ErrorText, PageHeader, Skeleton, cn } from "@/components/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bot, ChevronDown, Landmark, LogIn, Mail, MessageCircle, RefreshCw, Send, Server, Unplug, type LucideIcon } from "lucide-react";
+import { del, get, post } from "@/lib/api";
+import type { Business, EmailAccount } from "@/lib/types";
+import { relative } from "@/lib/format";
+import { Alert, Badge, BusinessDot, Button, Card, ErrorText, Modal, PageHeader, Select, Skeleton, cn } from "@/components/ui";
 
 interface Integration { provider: string; label: string; phase: number; appConfigured: boolean; connectFlowAvailable: boolean; connections: { id: string; status: string }[] }
 
@@ -12,7 +14,7 @@ const ICON: Record<string, LucideIcon> = { ANTHROPIC: Bot, GOOGLE: Mail, MICROSO
 // pretends a connection exists.
 const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; scopes?: string[]; note?: string }> = {
   ANTHROPIC: {
-    what: "Powers the daily briefing now, and the assistant, drafting and analysis in later phases.",
+    what: "Powers the daily briefing, email summaries, triage and draft replies (and the assistant in a later phase).",
     steps: [
       "Sign in at console.anthropic.com (this is separate from a Claude.ai chat subscription, which does not give apps API access).",
       "Add billing, then go to API keys and create a key for this app.",
@@ -23,32 +25,34 @@ const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; sco
     note: "The key is only read by the server. It is never sent to the browser or stored in the database.",
   },
   GOOGLE: {
-    what: "Read Gmail / Google Workspace inboxes and calendars. Sending is requested separately, later.",
+    what: "Read Gmail / Google Workspace inboxes. Sending is a separate permission you grant per account.",
     steps: [
-      "In Google Cloud Console, create a project and enable the Gmail API and Google Calendar API.",
-      "Configure the OAuth consent screen (Internal for Workspace, or External with test users).",
-      "Create an OAuth client of type Web application with redirect URI http://localhost:4000/api/integrations/google/callback.",
-      "Put the client ID and secret in server/.env.",
+      "In Google Cloud Console, create a project and enable the Gmail API.",
+      "Configure the OAuth consent screen (Internal for Workspace, or External with your own addresses as test users).",
+      "Create an OAuth client of type Web application with authorised redirect URI http://localhost:5173/oauth/callback/google.",
+      "Put the client ID and secret in server/.env and restart the server. A Connect button then appears here.",
       "Gmail read scopes are 'restricted': a public app needs Google verification and a security assessment. For your own accounts, test-user mode works.",
     ],
     env: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
-    scopes: ["openid email", "gmail.readonly", "calendar.readonly", "(later, separately) gmail.compose / gmail.send"],
+    scopes: ["openid email", "gmail.readonly", "(only if you enable sending) gmail.compose"],
+    note: "Disconnecting revokes the app's access at Google and deletes the tokens and synced mail from this app.",
   },
   MICROSOFT: {
-    what: "Read Outlook / Microsoft 365 mail and calendars via Microsoft Graph.",
+    what: "Read Outlook / Microsoft 365 mail via Microsoft Graph. Sending is a separate permission you grant per account.",
     steps: [
-      "In the Microsoft Entra admin centre, open App registrations and create a new registration.",
-      "Add a Web redirect URI: http://localhost:4000/api/integrations/microsoft/callback.",
+      "In the Microsoft Entra admin centre, open App registrations and create a new registration (choose which account types may sign in).",
+      "Add a Web redirect URI: http://localhost:5173/oauth/callback/microsoft.",
       "Under Certificates & secrets, create a client secret.",
-      "Under API permissions, add delegated Mail.Read, Calendars.Read, offline_access, User.Read.",
-      "Put the client ID, secret and tenant in server/.env.",
+      "Under API permissions, add delegated User.Read, Mail.Read and offline_access (and Mail.ReadWrite, Mail.Send if you'll enable sending).",
+      "Put the client ID, secret and tenant (or 'common') in server/.env and restart the server.",
     ],
     env: ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET", "MICROSOFT_TENANT_ID"],
-    scopes: ["Mail.Read", "Calendars.Read", "offline_access", "(later, separately) Mail.Send"],
+    scopes: ["User.Read", "Mail.Read", "offline_access", "(only if you enable sending) Mail.ReadWrite, Mail.Send"],
+    note: "Microsoft has no API to revoke an app's consent. Disconnecting deletes the tokens and synced mail here; to remove the consent too, visit myapps.microsoft.com (or account.live.com/consent/Manage for personal accounts).",
   },
   IMAP: {
     what: "Other providers. Only supported where the provider offers OAuth or app-specific passwords.",
-    steps: ["Planned for Phase 2. This app will never ask for your main email password."],
+    steps: ["Not built yet. Gmail and Outlook are supported through OAuth. Other providers will only be added where they offer OAuth or app-specific passwords; this app will never ask for your main email password."],
     env: [],
   },
   WHATSAPP: {
@@ -70,6 +74,73 @@ const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; sco
     env: [],
   },
 };
+
+const go = (authUrl: string) => window.location.assign(authUrl);
+
+/** Connect, enable sending, sync and disconnect mailboxes for one provider. */
+function EmailConnections({ provider, appConfigured }: { provider: "GOOGLE" | "MICROSOFT"; appConfigured: boolean }) {
+  const qc = useQueryClient();
+  const businesses = useQuery({ queryKey: ["businesses"], queryFn: () => get<{ businesses: Business[] }>("/businesses") });
+  const accounts = useQuery({ queryKey: ["email-accounts"], queryFn: () => get<{ accounts: EmailAccount[] }>("/email/accounts") });
+  const admin = (businesses.data?.businesses ?? []).filter((b) => b.role === "OWNER" || b.role === "ADMIN");
+  const [businessId, setBusinessId] = useState("");
+  const [confirmDisconnect, setConfirmDisconnect] = useState<EmailAccount | null>(null);
+  const slug = provider.toLowerCase();
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["email-accounts"] }); qc.invalidateQueries({ queryKey: ["integrations"] }); qc.invalidateQueries({ queryKey: ["threads"] }); qc.invalidateQueries({ queryKey: ["overview"] }); };
+
+  const connect = useMutation({ mutationFn: () => post<{ authUrl: string }>(`/businesses/${businessId || admin[0]?.id}/email/connect/${slug}`), onSuccess: (d) => go(d.authUrl) });
+  const enableSend = useMutation({ mutationFn: (id: string) => post<{ authUrl: string }>(`/email/accounts/${id}/enable-send`), onSuccess: (d) => go(d.authUrl) });
+  const sync = useMutation({ mutationFn: (id: string) => post(`/email/accounts/${id}/sync`), onSettled: refresh });
+  const disconnect = useMutation({ mutationFn: (id: string) => del<{ revocation: string }>(`/email/accounts/${id}`), onSuccess: () => { setConfirmDisconnect(null); refresh(); } });
+  const mine = (accounts.data?.accounts ?? []).filter((a) => a.provider === provider);
+
+  return (
+    <div className="mb-5 space-y-3">
+      {mine.length > 0 && (
+        <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+          {mine.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 truncate font-medium"><BusinessDot color={a.business.brandColor} />{a.address}</p>
+                <p className="text-xs text-muted">{a.business.name} · {a.lastSyncAt ? `synced ${relative(a.lastSyncAt)}` : "not synced yet"}{a.syncError && <span className="text-danger"> · {a.syncError}</span>}</p>
+              </div>
+              {a.integration.status === "NEEDS_REAUTH" ? <Badge tone="danger">Reconnect needed</Badge> : <Badge tone={a.canSend ? "success" : "neutral"}>{a.canSend ? "Read + approved send" : "Read-only"}</Badge>}
+              <div className="flex flex-wrap gap-1">
+                {a.integration.status === "NEEDS_REAUTH" && <Button size="sm" icon={LogIn} loading={connect.isPending} onClick={() => { setBusinessId(a.businessId); post<{ authUrl: string }>(`/businesses/${a.businessId}/email/connect/${slug}`).then((d) => go(d.authUrl)); }}>Reconnect</Button>}
+                {!a.canSend && a.integration.status === "CONNECTED" && <Button size="sm" variant="secondary" icon={Send} loading={enableSend.isPending && enableSend.variables === a.id} onClick={() => enableSend.mutate(a.id)}>Enable sending</Button>}
+                <Button size="sm" variant="ghost" icon={RefreshCw} loading={sync.isPending && sync.variables === a.id} onClick={() => sync.mutate(a.id)}>Sync now</Button>
+                <Button size="sm" variant="ghost" icon={Unplug} onClick={() => setConfirmDisconnect(a)}>Disconnect</Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ErrorText error={connect.error ?? enableSend.error ?? sync.error} />
+      {!appConfigured ? (
+        <Alert tone="neutral" title="Add your app credentials to connect">Follow the setup steps below, then restart the server. Nothing can connect until the credentials exist.</Alert>
+      ) : admin.length === 0 ? (
+        <Alert tone="neutral" title="Create a business first">Mailboxes belong to a business. You need to be its owner or an admin to connect one.</Alert>
+      ) : (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs text-muted">Connect a mailbox for
+            <Select value={businessId || admin[0].id} onChange={(e) => setBusinessId(e.target.value)} className="mt-1 w-56 text-[13px]">
+              {admin.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </Select>
+          </label>
+          <Button icon={LogIn} loading={connect.isPending} onClick={() => connect.mutate()}>Connect {provider === "GOOGLE" ? "Gmail" : "Outlook"} (read-only)</Button>
+        </div>
+      )}
+      <Modal open={!!confirmDisconnect} onClose={() => setConfirmDisconnect(null)} title="Disconnect this mailbox?"
+        footer={<><Button variant="secondary" onClick={() => setConfirmDisconnect(null)}>Cancel</Button><Button variant="danger" loading={disconnect.isPending} onClick={() => confirmDisconnect && disconnect.mutate(confirmDisconnect.id)}>Disconnect</Button></>}>
+        <div className="space-y-2 text-sm">
+          <p><strong>{confirmDisconnect?.address}</strong> will be disconnected. Its tokens, synced emails, summaries and pending drafts are deleted from this app. Your mailbox itself isn't touched.</p>
+          <p className="text-muted">{provider === "GOOGLE" ? "The app's access is also revoked at Google." : "Microsoft has no revoke API; remove the consent at myapps.microsoft.com if you want to withdraw it there too."}</p>
+          <ErrorText error={disconnect.error} />
+        </div>
+      </Modal>
+    </div>
+  );
+}
 
 export function IntegrationsPage() {
   const q = useQuery({ queryKey: ["integrations"], queryFn: () => get<{ integrations: Integration[] }>("/integrations") });
@@ -97,11 +168,13 @@ export function IntegrationsPage() {
                 </div>
                 {connected ? <Badge tone="success">Connected</Badge>
                   : i.provider === "ANTHROPIC" ? (i.appConfigured ? <Badge tone="success">Key configured</Badge> : <Badge>Not configured</Badge>)
+                  : i.connectFlowAvailable ? <Badge tone={i.appConfigured ? "accent" : "neutral"}>{i.appConfigured ? "Ready to connect" : "Needs app credentials"}</Badge>
                   : <Badge>{i.appConfigured ? "Credentials added · connect flow in Phase " : "Not connected · Phase "}{i.phase}</Badge>}
                 <ChevronDown className={cn("size-4 shrink-0 text-muted transition", isOpen && "rotate-180")} />
               </button>
               {isOpen && g && (
                 <div className="border-t border-border bg-surface-2/40 px-5 py-4 text-[13px] animate-in">
+                  {(i.provider === "GOOGLE" || i.provider === "MICROSOFT") && <EmailConnections provider={i.provider} appConfigured={i.appConfigured} />}
                   <p className="mb-2 font-medium">Setup</p>
                   <ol className="list-decimal space-y-1.5 pl-5 text-muted">{g.steps.map((s) => <li key={s}>{s}</li>)}</ol>
                   {g.env.length > 0 && (
