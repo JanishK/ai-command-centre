@@ -1,5 +1,5 @@
 import { Router } from "express";
-import type { IntegrationProvider } from "@prisma/client";
+import type { IntegrationProvider } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
 import { scopedBusinessIds } from "../dashboard/service.js";

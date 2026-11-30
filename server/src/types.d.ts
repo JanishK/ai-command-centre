@@ -1,4 +1,4 @@
-import type { Session, User, Membership, Business } from "@prisma/client";
+import type { Session, User, Membership, Business } from "./generated/prisma/client.js";
 
 declare global {
   namespace Express {

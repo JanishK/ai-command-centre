@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
-import type { Role } from "@prisma/client";
+import type { Role } from "../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
 import { forbidden, notFound } from "../lib/errors.js";
 

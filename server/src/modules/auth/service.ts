@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import type { User } from "@prisma/client";
+import type { User } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { hashPassword, verifyPassword } from "../../lib/password.js";
 import { randomToken } from "../../lib/crypto.js";
