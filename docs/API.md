@@ -1,4 +1,4 @@
-# API reference (Phases 1 and 2)
+# API reference (Phases 1 to 3)
 
 Base path: `/api`. JSON in and out. Errors are `{ "error": { "code", "message", "details?" } }`.
 
@@ -97,3 +97,15 @@ Email content is untrusted. It's shown as plain text (HTML is never rendered) an
 | POST | `/approvals/:id/reject` | MEMBER | |
 | POST | `/approvals/:id/send` | ADMIN | `{ confirm: true, acknowledgeNewRecipients? }`. 409 `new_recipients` if anyone isn't already in the thread, until acknowledged. Claimed atomically so it can't send twice; on failure it returns to pending with the reason. Requires the mailbox to have send permission |
 | POST | `/approvals/:id/save-draft` | ADMIN | Saves to the mailbox's own Drafts folder instead of sending |
+
+## AI assistant (Phase 3)
+
+Conversations are private to the user who started them, and scoped to one business or to all of the user's businesses with AI access on. The model only reaches data through these server-side tools, each re-checking scope: `list_businesses`, `get_financial_summary`, `list_invoices`, `list_transactions`, `list_tasks`, `list_calendar_events`, `search_emails`, `read_email_thread`, `list_pending_approvals`, `create_task` (MEMBER), `draft_email_reply` (MEMBER, creates a pending approval). Email content is fenced as untrusted. At most 8 model steps per message. Every run is logged in `AiActivityLog` with tool calls and data sources.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/assistant/conversations` | Your conversations, newest first |
+| POST | `/assistant/conversations` | `businessId?` (omit for all businesses) |
+| GET | `/assistant/conversations/:id` | Messages with `activity` (what the assistant looked at or did) |
+| POST | `/assistant/conversations/:id/messages` | `content` (1 to 4000 chars). Rate limited. 503 `ai_not_configured` without a key; 403 `ai_disabled` if no business in scope has AI access |
+| DELETE | `/assistant/conversations/:id` | Deletes it (audited) |

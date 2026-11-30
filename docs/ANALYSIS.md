@@ -1,6 +1,6 @@
 # AI Business Command Centre: analysis and Phase 1 plan
 
-Status: Phases 1 (foundation) and 2 (email centre) are built and run locally. Nothing in this document claims the platform is production-secure; that requires the Phase 7 testing and an independent review.
+Status: Phases 1 (foundation), 2 (email centre) and 3 (AI assistant) are built and run locally. Nothing in this document claims the platform is production-secure; that requires the Phase 7 testing and an independent review.
 
 ## 1. Requirements analysis
 
@@ -73,7 +73,7 @@ Key decisions:
 | CSRF | Actions as the user | SameSite=Strict, required custom header, Origin check, CORS locked to app origin (**done, tested**) |
 | Cross-tenant data access (IDOR) | Business data leak | Membership guard on every business route, queries scoped by businessId, 404 on foreign IDs, role ranks (**done, tested**). Postgres row-level security as a second layer (**Phase 7**) |
 | OAuth token theft | Mailbox / calendar takeover | AES-256-GCM application encryption, key from secrets manager, key versioning, revoke + delete on disconnect, read-only scopes first, send scopes requested separately per mailbox, PKCE + session-bound single-use OAuth state, automatic refresh and re-auth on loss (**done, tested**) |
-| Prompt injection via email/WhatsApp/docs | Data exfiltration, unwanted sends | Email fenced as untrusted data, no tools on email AI calls, structured (schema-validated) outputs, local injection detector with a warning banner, HTML never rendered, human approval, logging (**done for email**; assistant tools in Phase 3) |
+| Prompt injection via email/WhatsApp/docs | Data exfiltration, unwanted sends | Email fenced as untrusted data, no tools on email AI calls, structured (schema-validated) outputs, local injection detector with a warning banner, HTML never rendered, human approval, logging (**done for email and the assistant**: assistant tools are server-side, scoped per call, read-only except task creation and approval-gated drafts; tool inputs validated; 8-step cap; untrusted content flagged in the activity log) |
 | AI hallucinated figures | Bad decisions | Only aggregates from DB are given to the model; prompt forbids invented numbers; UI shows "—" not zeros when there's no data (**done**) |
 | Unauthorised outbound messages | Reputational/legal harm | `PendingApproval` with server-side execution: explicit confirm, extra confirmation for new recipients, ADMIN to send, atomic claim against double send, demo inbox never delivers (**done for email, tested**); WhatsApp 24h window + consent (**Phase 4**) |
 | Webhook spoofing (WhatsApp) | Fake messages | X-Hub-Signature-256 HMAC verification with app secret, verify-token handshake, replay window (**Phase 4**) |
@@ -154,11 +154,11 @@ The Integrations page in the app shows these steps per provider and only ever re
 **Works as soon as you add an Anthropic API key:**
 - AI daily briefing on the Overview
 - Email summaries, triage, action items and deadlines, draft replies for approval
+- AI assistant chat over your own data, with task creation and approval-gated reply drafts
 
 **Built in later phases without third-party approval:**
 - CSV and bank statement import, expense categories, financial reports and filters (Phase 5)
 - Documents library with private storage (Phase 6, needs a bucket)
-- AI assistant chat over your own data (Phase 3)
 
 **Needs third-party setup or approval:**
 - Gmail / Google Workspace (built; needs your Google OAuth client. Test-user mode works for your own accounts; verification for wider use). Google Calendar in a later phase

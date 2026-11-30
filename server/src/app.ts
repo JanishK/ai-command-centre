@@ -18,6 +18,7 @@ import { demoRouter } from "./modules/demo/routes.js";
 import { aiRouter } from "./modules/ai/routes.js";
 import { emailRouter } from "./modules/email/routes.js";
 import { approvalsRouter } from "./modules/approvals/routes.js";
+import { assistantRouter } from "./modules/assistant/routes.js";
 
 export function createApp() {
   const app = express();
@@ -45,6 +46,7 @@ export function createApp() {
   app.use("/api/demo", requireAuth, demoRouter);
   app.use("/api/ai", requireAuth, aiRouter);
   app.use("/api/approvals", requireAuth, approvalsRouter);
+  app.use("/api/assistant", requireAuth, assistantRouter);
   app.use("/api", requireAuth, emailRouter);
   app.use("/api", requireAuth, tasksRouter);
 

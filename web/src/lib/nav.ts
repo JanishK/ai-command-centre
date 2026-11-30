@@ -8,7 +8,7 @@ export interface NavItem { to: string; label: string; icon: LucideIcon; phase?: 
 // arrives in a later build phase; they open an honest "what's coming" page.
 export const NAV: NavItem[] = [
   { to: "/", label: "Overview", icon: LayoutDashboard },
-  { to: "/assistant", label: "AI Assistant", icon: Bot, phase: 3 },
+  { to: "/assistant", label: "AI Assistant", icon: Bot },
   { to: "/emails", label: "Emails", icon: Mail },
   { to: "/whatsapp", label: "WhatsApp", icon: MessageCircle, phase: 4 },
   { to: "/finances", label: "Finances", icon: Wallet, phase: 5 },
