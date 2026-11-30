@@ -1,0 +1,689 @@
+// AI Business Command Centre — relational schema.
+//
+// Tenancy model: a Business is the tenant boundary. Every business-owned row
+// carries a non-null `businessId` with a foreign key, and every query in the
+// API layer is scoped by a businessId that was authorised via Membership.
+// Phase 1 uses: User, Session, LoginEvent, RecoveryCode, Business, Membership,
+// Task, Transaction, Invoice, Notification, AuditLog. The remaining models are
+// designed now so later phases don't need disruptive migrations.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────── Identity & access ───────────────────────────
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique // stored lowercased
+  name               String
+  passwordHash       String // argon2id
+  // TOTP secret, AES-256-GCM encrypted with ENCRYPTION_KEY. Null until set up.
+  mfaSecretEnc       String?
+  mfaEnabled         Boolean   @default(false)
+  mfaEnabledAt       DateTime?
+  failedLoginCount   Int       @default(0)
+  lockedUntil        DateTime?
+  passwordChangedAt  DateTime  @default(now())
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  sessions       Session[]
+  loginEvents    LoginEvent[]
+  recoveryCodes  RecoveryCode[]
+  passkeys       Passkey[]
+  memberships    Membership[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  tasksAssigned  Task[]          @relation("TaskAssignee")
+  tasksCreated   Task[]          @relation("TaskCreator")
+  approvalsDecided PendingApproval[] @relation("ApprovalDecider")
+  aiActivity     AiActivityLog[]
+  notificationPrefs NotificationPreference[]
+}
+
+model Session {
+  id           String    @id @default(cuid())
+  userId       String
+  // SHA-256 of the opaque cookie token; the raw token is never stored.
+  tokenHash    String    @unique
+  // false while waiting for the second factor
+  mfaVerified  Boolean   @default(false)
+  ipAddress    String?
+  userAgent    String?
+  deviceLabel  String?
+  createdAt    DateTime  @default(now())
+  lastSeenAt   DateTime  @default(now())
+  expiresAt    DateTime // absolute expiry
+  revokedAt    DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model LoginEvent {
+  id          String   @id @default(cuid())
+  userId      String?
+  email       String
+  success     Boolean
+  reason      String? // e.g. bad_password, locked, mfa_failed, ok
+  ipAddress   String?
+  userAgent   String?
+  suspicious  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model RecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String // argon2id
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// WebAuthn passkeys (schema ready; registration flow lands in Phase 7).
+model Passkey {
+  id           String    @id @default(cuid())
+  userId       String
+  credentialId String    @unique
+  publicKey    Bytes
+  counter      Int       @default(0)
+  transports   String?
+  label        String?
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum Role {
+  OWNER // full control incl. deletion and member management
+  ADMIN // manage data and integrations, not ownership
+  MEMBER // day-to-day work
+  VIEWER // read-only
+}
+
+model Business {
+  id                 String   @id @default(cuid())
+  name               String
+  legalName          String?
+  registrationNumber String? // e.g. Companies House number
+  vatNumber          String?
+  country            String   @default("GB")
+  currency           String   @default("GBP")
+  industry           String?
+  logoUrl            String?
+  brandColor         String   @default("#6366f1")
+  contactEmail       String?
+  contactPhone       String?
+  website            String?
+  addressLine1       String?
+  addressLine2       String?
+  city               String?
+  postcode           String?
+  financialYearStartMonth Int @default(4) // UK default: April
+  notes              String?
+  // Demo data is always flagged so it can be labelled and wiped.
+  isDemo             Boolean  @default(false)
+  // AI may only see this business's data if the owner allows it.
+  aiAccessEnabled    Boolean  @default(true)
+  dataRetentionDays  Int?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  archivedAt         DateTime?
+
+  memberships     Membership[]
+  integrations    Integration[]
+  emailAccounts   EmailAccount[]
+  emailThreads    EmailThread[]
+  waConversations WhatsAppConversation[]
+  customers       Customer[]
+  transactions    Transaction[]
+  invoices        Invoice[]
+  tasks           Task[]
+  calendarEvents  CalendarEvent[]
+  documents       Document[]
+  importantDates  ImportantDate[]
+  aiResponses     AiResponse[]
+  approvals       PendingApproval[]
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+  aiActivity      AiActivityLog[]
+  expenseCategories ExpenseCategory[]
+}
+
+model Membership {
+  id         String   @id @default(cuid())
+  userId     String
+  businessId String
+  role       Role     @default(MEMBER)
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, businessId])
+  @@index([businessId])
+}
+
+model ImportantDate {
+  id         String   @id @default(cuid())
+  businessId String
+  title      String
+  date       DateTime
+  recurring  Boolean  @default(false) // e.g. annual confirmation statement
+  notes      String?
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, date])
+}
+
+// ─────────────────────────── Integrations ───────────────────────────
+
+enum IntegrationProvider {
+  GOOGLE // Gmail + Google Calendar
+  MICROSOFT // Outlook / M365 mail + calendar
+  WHATSAPP // WhatsApp Business Cloud API
+  IMAP
+  OPEN_BANKING
+  ANTHROPIC
+}
+
+enum IntegrationStatus {
+  NOT_CONNECTED
+  CONNECTED
+  NEEDS_REAUTH
+  ERROR
+  REVOKED
+}
+
+model Integration {
+  id          String              @id @default(cuid())
+  businessId  String
+  provider    IntegrationProvider
+  status      IntegrationStatus   @default(NOT_CONNECTED)
+  // Granted scopes, space separated. Read-only first; send scopes added separately.
+  scopes      String              @default("")
+  externalAccountId String?
+  displayName String?
+  lastSyncAt  DateTime?
+  lastError   String?
+  connectedAt DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  business    Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  credential  OAuthCredential?
+  emailAccounts EmailAccount[]
+
+  @@index([businessId, provider])
+}
+
+// Tokens are encrypted at the application layer (AES-256-GCM, envelope key from
+// the secrets manager). Deleted on disconnect after revoking at the provider.
+model OAuthCredential {
+  id               String      @id @default(cuid())
+  integrationId    String      @unique
+  accessTokenEnc   String
+  refreshTokenEnc  String?
+  expiresAt        DateTime?
+  keyVersion       Int         @default(1)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  integration      Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+}
+
+// ─────────────────────────── Email ───────────────────────────
+
+model EmailAccount {
+  id            String       @id @default(cuid())
+  businessId    String
+  integrationId String
+  address       String
+  label         String?
+  canSend       Boolean      @default(false) // send scope granted separately
+  createdAt     DateTime     @default(now())
+  business      Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  integration   Integration  @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  threads       EmailThread[]
+
+  @@unique([businessId, address])
+}
+
+enum EmailCategory {
+  UNCATEGORISED
+  CUSTOMER
+  LEAD
+  INVOICE
+  COMPLAINT
+  SUPPLIER
+  NEWSLETTER
+  SPAM
+  PHISHING_SUSPECTED
+}
+
+model EmailThread {
+  id             String        @id @default(cuid())
+  businessId     String
+  emailAccountId String
+  providerThreadId String
+  subject        String
+  snippet        String?
+  category       EmailCategory @default(UNCATEGORISED)
+  isImportant    Boolean       @default(false)
+  isUnread       Boolean       @default(true)
+  needsReply     Boolean       @default(false)
+  lastMessageAt  DateTime
+  aiSummary      String?
+  customerId     String?
+  business       Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  emailAccount   EmailAccount  @relation(fields: [emailAccountId], references: [id], onDelete: Cascade)
+  customer       Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  messages       Message[]
+
+  @@unique([emailAccountId, providerThreadId])
+  @@index([businessId, lastMessageAt])
+}
+
+// ─────────────────────────── WhatsApp ───────────────────────────
+
+model WhatsAppConversation {
+  id              String    @id @default(cuid())
+  businessId      String
+  customerId      String?
+  waContactId     String // customer's WhatsApp ID (phone)
+  contactName     String?
+  optedIn         Boolean   @default(false) // consent record
+  optedInAt       DateTime?
+  // Free-form replies are only allowed within 24h of the last inbound message.
+  lastInboundAt   DateTime?
+  isUrgent        Boolean   @default(false)
+  unreadCount     Int       @default(0)
+  aiSummary       String?
+  createdAt       DateTime  @default(now())
+  business        Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer        Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  messages        Message[]
+
+  @@unique([businessId, waContactId])
+}
+
+enum MessageChannel {
+  EMAIL
+  WHATSAPP
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+// One table for email + WhatsApp messages. Inbound bodies are UNTRUSTED input.
+model Message {
+  id               String           @id @default(cuid())
+  businessId       String
+  channel          MessageChannel
+  direction        MessageDirection
+  emailThreadId    String?
+  waConversationId String?
+  providerMessageId String?
+  fromAddress      String?
+  toAddresses      String?
+  subject          String?
+  bodyText         String
+  sentAt           DateTime
+  createdAt        DateTime         @default(now())
+  emailThread      EmailThread?          @relation(fields: [emailThreadId], references: [id], onDelete: Cascade)
+  waConversation   WhatsAppConversation? @relation(fields: [waConversationId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, sentAt])
+}
+
+// ─────────────────────────── AI + approvals ───────────────────────────
+
+enum AiResponseKind {
+  EMAIL_DRAFT
+  WHATSAPP_DRAFT
+  SUMMARY
+  BRIEFING
+  REPORT
+  TASK_SUGGESTION
+}
+
+model AiResponse {
+  id          String         @id @default(cuid())
+  businessId  String
+  kind        AiResponseKind
+  model       String
+  content     String
+  // the source record the AI looked at, for traceability
+  sourceType  String?
+  sourceId    String?
+  createdAt   DateTime       @default(now())
+  business    Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  approval    PendingApproval?
+}
+
+enum ApprovalAction {
+  SEND_EMAIL
+  SEND_WHATSAPP
+  DELETE_RECORD
+  CREATE_CALENDAR_EVENT
+  MODIFY_CALENDAR_EVENT
+  SHARE_DATA
+  CHANGE_INTEGRATION_SCOPE
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXECUTED
+  FAILED
+  EXPIRED
+}
+
+// Every outward or destructive action the AI proposes lands here first.
+// The server re-validates the payload at execution time; the AI cannot approve.
+model PendingApproval {
+  id           String         @id @default(cuid())
+  businessId   String
+  action       ApprovalAction
+  status       ApprovalStatus @default(PENDING)
+  payload      Json // validated, structured action (never free text)
+  editedPayload Json?
+  aiResponseId String?        @unique
+  isUrgent     Boolean        @default(false)
+  decidedById  String?
+  decidedAt    DateTime?
+  executedAt   DateTime?
+  failureReason String?
+  createdAt    DateTime       @default(now())
+  business     Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  aiResponse   AiResponse?    @relation(fields: [aiResponseId], references: [id], onDelete: SetNull)
+  decidedBy    User?          @relation("ApprovalDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([businessId, status])
+}
+
+model AiActivityLog {
+  id            String    @id @default(cuid())
+  userId        String?
+  businessId    String?
+  operation     String // e.g. daily_briefing, draft_email
+  model         String
+  inputTokens   Int?
+  outputTokens  Int?
+  // which records were sent to the model (ids only, not content)
+  dataSources   Json?
+  toolCalls     Json?
+  blockedReason String? // e.g. injection detected, tool not permitted
+  success       Boolean
+  createdAt     DateTime  @default(now())
+  user          User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, createdAt])
+}
+
+// ─────────────────────────── Customers & finance ───────────────────────────
+
+model Customer {
+  id          String   @id @default(cuid())
+  businessId  String
+  name        String
+  email       String?
+  phone       String?
+  company     String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invoices    Invoice[]
+  emailThreads EmailThread[]
+  waConversations WhatsAppConversation[]
+
+  @@index([businessId])
+}
+
+model ExpenseCategory {
+  id          String   @id @default(cuid())
+  businessId  String
+  name        String
+  taxDeductible Boolean @default(true)
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([businessId, name])
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum TransactionSource {
+  MANUAL
+  CSV_IMPORT
+  BANK_FEED
+  DEMO
+}
+
+// Amounts are integer minor units (pence) — never floats.
+model Transaction {
+  id          String            @id @default(cuid())
+  businessId  String
+  type        TransactionType
+  amountMinor Int // always positive; `type` gives direction
+  currency    String            @default("GBP")
+  description String
+  counterparty String?
+  occurredAt  DateTime
+  categoryId  String?
+  source      TransactionSource @default(MANUAL)
+  notes       String?
+  flagged     Boolean           @default(false)
+  flagReason  String?
+  receiptDocumentId String?
+  createdAt   DateTime          @default(now())
+  business    Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category    ExpenseCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, occurredAt])
+}
+
+enum InvoiceDirection {
+  RECEIVABLE // we issued it; customer owes us
+  PAYABLE // supplier issued it; we owe them
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  VOID
+}
+
+model Invoice {
+  id          String           @id @default(cuid())
+  businessId  String
+  direction   InvoiceDirection
+  number      String
+  customerId  String?
+  counterparty String
+  amountMinor Int
+  currency    String           @default("GBP")
+  issuedAt    DateTime
+  dueAt       DateTime
+  paidAt      DateTime?
+  status      InvoiceStatus    @default(SENT)
+  documentId  String?
+  createdAt   DateTime         @default(now())
+  business    Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer    Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, direction, number])
+  @@index([businessId, status, dueAt])
+}
+
+// ─────────────────────────── Operations ───────────────────────────
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum TaskSource {
+  MANUAL
+  EMAIL
+  WHATSAPP
+  AI_SUGGESTION
+  DEMO
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  businessId  String
+  title       String
+  description String?
+  priority    TaskPriority @default(MEDIUM)
+  status      TaskStatus   @default(TODO)
+  dueAt       DateTime?
+  remindAt    DateTime?
+  completedAt DateTime?
+  source      TaskSource   @default(MANUAL)
+  sourceRef   String? // e.g. email thread id
+  assigneeId  String?
+  createdById String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  assignee    User?        @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy   User?        @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([businessId, status, dueAt])
+}
+
+model CalendarEvent {
+  id            String   @id @default(cuid())
+  businessId    String
+  title         String
+  description   String?
+  location      String?
+  startsAt      DateTime
+  endsAt        DateTime
+  providerEventId String?
+  provider      IntegrationProvider?
+  isImportant   Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, startsAt])
+}
+
+enum DocumentKind {
+  INVOICE
+  CONTRACT
+  RECEIPT
+  AGREEMENT
+  REPORT
+  POLICY
+  CORRESPONDENCE
+  OTHER
+}
+
+model Document {
+  id          String       @id @default(cuid())
+  businessId  String
+  kind        DocumentKind @default(OTHER)
+  title       String
+  // key in private object storage — never a public URL
+  storageKey  String
+  mimeType    String
+  sizeBytes   Int
+  sha256      String
+  extractedText String? // for search / AI, populated by a background job
+  uploadedById String?
+  createdAt   DateTime     @default(now())
+  deletedAt   DateTime?
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, kind])
+}
+
+// ─────────────────────────── Notifications & audit ───────────────────────────
+
+enum NotificationType {
+  IMPORTANT_EMAIL
+  URGENT_WHATSAPP
+  INVOICE_OVERDUE
+  UPCOMING_PAYMENT
+  UNUSUAL_TRANSACTION
+  DEADLINE
+  APPROVAL_WAITING
+  INTEGRATION_DISCONNECTED
+  SUSPICIOUS_LOGIN
+  SYSTEM
+}
+
+model Notification {
+  id         String           @id @default(cuid())
+  userId     String
+  businessId String?
+  type       NotificationType
+  title      String
+  body       String?
+  link       String?
+  readAt     DateTime?
+  createdAt  DateTime         @default(now())
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business   Business?        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model NotificationPreference {
+  id      String           @id @default(cuid())
+  userId  String
+  type    NotificationType
+  inApp   Boolean          @default(true)
+  email   Boolean          @default(false)
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])
+}
+
+// Append-only. The app never updates or deletes audit rows.
+model AuditLog {
+  id         String    @id @default(cuid())
+  userId     String?
+  businessId String?
+  action     String // e.g. auth.login, business.update, mfa.enable
+  targetType String?
+  targetId   String?
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([businessId, createdAt])
+}

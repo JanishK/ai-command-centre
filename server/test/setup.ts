@@ -1,0 +1,7 @@
+import { TEST_DATABASE_URL } from "./env.js";
+
+process.env.NODE_ENV = "test";
+process.env.DATABASE_URL = TEST_DATABASE_URL;
+process.env.ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
+process.env.APP_ORIGIN = "http://localhost:5173";
+process.env.ANTHROPIC_API_KEY = "";

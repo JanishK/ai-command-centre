@@ -1,0 +1,50 @@
+import express from "express";
+import helmet from "helmet";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import { env, isProd } from "./config/env.js";
+import { loadSession, requireAuth } from "./middleware/session.js";
+import { csrfGuard } from "./middleware/csrf.js";
+import { apiLimiter } from "./middleware/rateLimit.js";
+import { errorHandler } from "./middleware/errorHandler.js";
+import { notFound } from "./lib/errors.js";
+import { authRouter } from "./modules/auth/routes.js";
+import { securityRouter } from "./modules/security/routes.js";
+import { businessesRouter } from "./modules/businesses/routes.js";
+import { dashboardRouter } from "./modules/dashboard/routes.js";
+import { tasksRouter } from "./modules/tasks/routes.js";
+import { integrationsRouter } from "./modules/integrations/routes.js";
+import { demoRouter } from "./modules/demo/routes.js";
+import { aiRouter } from "./modules/ai/routes.js";
+
+export function createApp() {
+  const app = express();
+  app.disable("x-powered-by");
+  // Behind a reverse proxy / load balancer in production, trust exactly one hop
+  // so req.ip is the client address (used for rate limits and login history).
+  app.set("trust proxy", isProd ? 1 : false);
+
+  app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, hsts: isProd }));
+  app.use(cors({ origin: env.APP_ORIGIN, credentials: true }));
+  app.use(express.json({ limit: "100kb" }));
+  app.use(cookieParser());
+  app.use("/api", apiLimiter, csrfGuard, loadSession);
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
+
+  app.get("/api/health", (_req, res) => res.json({ ok: true }));
+  app.use("/api/auth", authRouter);
+  app.use("/api/security", requireAuth, securityRouter);
+  app.use("/api/businesses", requireAuth, businessesRouter);
+  app.use("/api/dashboard", requireAuth, dashboardRouter);
+  app.use("/api/integrations", requireAuth, integrationsRouter);
+  app.use("/api/demo", requireAuth, demoRouter);
+  app.use("/api/ai", requireAuth, aiRouter);
+  app.use("/api", requireAuth, tasksRouter);
+
+  app.use("/api", (_req, _res, next) => next(notFound("Unknown endpoint")));
+  app.use(errorHandler);
+  return app;
+}

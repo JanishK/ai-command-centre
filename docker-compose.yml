@@ -1,0 +1,15 @@
+# Local development database only. Do not use these credentials anywhere else.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cc
+      POSTGRES_PASSWORD: cc_local_dev
+      POSTGRES_DB: command_centre
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - cc_pgdata:/var/lib/postgresql/data
+volumes:
+  cc_pgdata:
