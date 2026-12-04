@@ -54,13 +54,14 @@ authRouter.post("/login", authLimiter, async (req, res) => {
     await logLogin(req, user.email, false, "bad_password", user.id);
     throw generic;
   }
-  await prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
-
   if (user.mfaEnabled) {
+    // The failure counter is only reset once the second factor succeeds, so
+    // re-entering a known password can't be used to reset the lockout on code guessing.
     await createSession(req, res, user.id, false);
     await logLogin(req, user.email, true, "password_ok_mfa_pending", user.id);
-    return res.json({ mfaRequired: true });
+    return res.json({ mfaRequired: true, passkeyAvailable: (await prisma.passkey.count({ where: { userId: user.id } })) > 0 });
   }
+  await prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
   const suspicious = await detectSuspicious(req, user);
   await createSession(req, res, user.id, true);
   await logLogin(req, user.email, true, "ok", user.id, suspicious);
@@ -104,9 +105,9 @@ authRouter.post("/logout", async (req, res) => {
   res.json({ ok: true });
 });
 
-authRouter.get("/me", (req, res) => {
+authRouter.get("/me", async (req, res) => {
   if (!req.auth) return res.json({ user: null });
-  if (!req.auth.session.mfaVerified) return res.json({ user: null, mfaRequired: true });
+  if (!req.auth.session.mfaVerified) return res.json({ user: null, mfaRequired: true, passkeyAvailable: (await prisma.passkey.count({ where: { userId: req.auth.user.id } })) > 0 });
   res.json({ user: publicUser(req.auth.user) });
 });
 
@@ -147,6 +148,7 @@ authRouter.post("/mfa/disable", requireAuth, mfaLimiter, async (req, res) => {
   if (!verifyTotp(decrypt(user.mfaSecretEnc), body.code)) throw unauthorized("That code didn't work");
   await prisma.user.update({ where: { id: user.id }, data: { mfaEnabled: false, mfaSecretEnc: null, mfaEnabledAt: null } });
   await prisma.recoveryCode.deleteMany({ where: { userId: user.id } });
+  await prisma.passkey.deleteMany({ where: { userId: user.id } }); // passkeys are a second factor on top of 2FA
   await audit(req, "mfa.disable");
   res.json({ ok: true });
 });

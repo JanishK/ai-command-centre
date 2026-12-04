@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
+import { notify } from "../../lib/notify.js";
 
 const DAY = 86_400_000;
 
@@ -10,13 +11,11 @@ export async function refreshOverdue(businessIds: string[]) {
   const moved = (await Promise.all(due.map(async (inv) => ((await prisma.invoice.updateMany({ where: { id: inv.id, status: "SENT" }, data: { status: "OVERDUE" } })).count ? inv : null)))).filter((x) => x !== null);
   for (const inv of moved) {
     const admins = await prisma.membership.findMany({ where: { businessId: inv.businessId, role: { in: ["OWNER", "ADMIN"] } }, select: { userId: true } });
-    await prisma.notification.createMany({
-      data: admins.map((a) => ({
+    await notify(admins.map((a) => ({
         userId: a.userId, businessId: inv.businessId, type: "INVOICE_OVERDUE" as const,
         title: inv.direction === "RECEIVABLE" ? `Invoice ${inv.number} to ${inv.counterparty} is overdue` : `Bill ${inv.number} from ${inv.counterparty} is past due`,
         link: `/finances?tab=invoices`,
-      })),
-    });
+      })));
   }
 }
 
@@ -52,9 +51,7 @@ export async function checkUnusual(businessId: string, txIds: string[]) {
     const reason = `About ${Math.round(t.amountMinor / med)}x the usual amount for this ${t.categoryId ? "category" : "payee"}`;
     await prisma.transaction.update({ where: { id: t.id }, data: { flagged: true, flagReason: reason } });
     const admins = await prisma.membership.findMany({ where: { businessId, role: { in: ["OWNER", "ADMIN"] } }, select: { userId: true } });
-    await prisma.notification.createMany({
-      data: admins.map((a) => ({ userId: a.userId, businessId, type: "UNUSUAL_TRANSACTION" as const, title: `Unusual payment: ${t.description.slice(0, 80)}`, body: reason, link: `/finances?tab=transactions&flagged=1` })),
-    });
+    await notify(admins.map((a) => ({ userId: a.userId, businessId, type: "UNUSUAL_TRANSACTION" as const, title: `Unusual payment: ${t.description.slice(0, 80)}`, body: reason, link: `/finances?tab=transactions&flagged=1` })));
     flagged++;
   }
   return flagged;

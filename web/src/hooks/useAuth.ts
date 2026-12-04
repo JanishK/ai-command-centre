@@ -3,7 +3,7 @@ import { get, post } from "@/lib/api";
 import type { User } from "@/lib/types";
 
 export function useMe() {
-  return useQuery({ queryKey: ["me"], queryFn: () => get<{ user: User | null; mfaRequired?: boolean }>("/auth/me"), staleTime: 60_000 });
+  return useQuery({ queryKey: ["me"], queryFn: () => get<{ user: User | null; mfaRequired?: boolean; passkeyAvailable?: boolean }>("/auth/me"), staleTime: 60_000 });
 }
 
 export function useLogout() {

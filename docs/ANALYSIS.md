@@ -1,6 +1,6 @@
 # AI Business Command Centre: analysis and Phase 1 plan
 
-Status: Phases 1 (foundation), 2 (email centre) and 3 (AI assistant) are built and run locally. Nothing in this document claims the platform is production-secure; that requires the Phase 7 testing and an independent review.
+Status: all seven phases are built and run locally. Nothing in this document claims the platform is production-secure: that needs the open items in [SECURITY.md](../SECURITY.md) and an independent review.
 
 ## 1. Requirements analysis
 
@@ -61,29 +61,29 @@ Key decisions:
   4. Tools are allow-listed per operation; the model cannot add tools or permissions.
   5. Tool outputs are schema-validated (strict tool schemas / structured outputs) and become `PendingApproval` rows, never direct side effects.
   6. Outbound content is checked for data from other businesses before it can be approved.
-  7. Injection test corpus in CI (Phase 7).
+  7. Injection test cases run in the test suite (email, WhatsApp, documents, assistant). A larger red-team corpus is still to do.
 
 ## 3. Security risks and controls
 
 | Risk | Impact | Control (status) |
 |---|---|---|
 | Credential stuffing / brute force | Account takeover | argon2id hashing, 12+ char policy, per-IP rate limits, account lockout after 5 failures, generic errors, timing-equalised unknown-email path (**done**) |
-| Stolen password | Account takeover | TOTP MFA with encrypted secret and 10 single-use recovery codes; prompted at signup (**done**). Passkeys (**Phase 7**) |
+| Stolen password | Account takeover | TOTP MFA with encrypted secret and 10 single-use recovery codes; prompted at signup (**done**). Passkeys (WebAuthn) as a phishing-resistant alternative second factor, single-use 5-minute challenges, exact origin and RP ID checks (**done, tested with real signatures**). Second-factor failures count towards lockout and re-entering the password no longer resets the counter (**done, tested**) |
 | Session theft / fixation | Account takeover | httpOnly + SameSite=Strict + `__Host-` cookie in prod, hashed tokens, rotation after MFA, 30 min idle / 12 h absolute expiry, revoke-one / revoke-all, password change kills other sessions (**done**) |
 | CSRF | Actions as the user | SameSite=Strict, required custom header, Origin check, CORS locked to app origin (**done, tested**) |
-| Cross-tenant data access (IDOR) | Business data leak | Membership guard on every business route, queries scoped by businessId, 404 on foreign IDs, role ranks (**done, tested**). Postgres row-level security as a second layer (**Phase 7**) |
+| Cross-tenant data access (IDOR) | Business data leak | Membership guard on every business route, queries scoped by businessId, 404 on foreign IDs, role ranks; team invitations can't grant more than the inviter has (**done, tested**). Postgres row-level security as a second layer (**not done**) |
 | OAuth token theft | Mailbox / calendar takeover | AES-256-GCM application encryption, key from secrets manager, key versioning, revoke + delete on disconnect, read-only scopes first, send scopes requested separately per mailbox, PKCE + session-bound single-use OAuth state, automatic refresh and re-auth on loss (**done, tested**) |
 | Prompt injection via email/WhatsApp/docs | Data exfiltration, unwanted sends | Email fenced as untrusted data, no tools on email AI calls, structured (schema-validated) outputs, local injection detector with a warning banner, HTML never rendered, human approval, logging (**done for email and the assistant**: assistant tools are server-side, scoped per call, read-only except task creation and approval-gated drafts; tool inputs validated; 8-step cap; untrusted content flagged in the activity log) |
 | AI hallucinated figures | Bad decisions | Only aggregates from DB are given to the model; prompt forbids invented numbers; UI shows "—" not zeros when there's no data (**done**) |
 | Unauthorised outbound messages | Reputational/legal harm | `PendingApproval` with server-side execution: explicit confirm, extra confirmation for new recipients, ADMIN to send, atomic claim against double send, demo inbox never delivers (**done for email, tested**); WhatsApp the same, plus the 24h window enforced server-side and only replying to customers who wrote first (**done, tested**) |
 | Webhook spoofing (WhatsApp) | Fake messages | X-Hub-Signature-256 HMAC verification with app secret, constant-time verify-token handshake, 7-day replay window, de-duplication by message ID, routing only to connected numbers (**done, tested**) |
-| Malicious file uploads | Malware, XSS | Private bucket, content-type sniffing, size limits, AV scan, never served inline from app origin (**Phase 6**) |
+| Malicious file uploads | Malware, XSS | Encrypted private storage, content-based type detection refusing HTML/SVG/scripts/executables/macros, size and quota limits, attachment download with nosniff and sandbox CSP (**done, tested**). Antivirus scanning (**not done**) |
 | Secrets in code / frontend | Key leak | Env validation at boot, `.env` git-ignored, no keys in the SPA, secrets manager in prod (**done**) |
-| Dependency vulnerabilities | RCE / supply chain | Lockfile and `npm audit`: 0 vulnerabilities after the Prisma 7 upgrade (driver adapter, generated client in `server/src/generated`). Dependabot/Snyk in CI (**Phase 7**) |
+| Dependency vulnerabilities | RCE / supply chain | Lockfile and `npm audit`: 0 vulnerabilities after the Prisma 7 upgrade (driver adapter, generated client in `server/src/generated`). Dependabot/Snyk in CI (**not done**: needs the GitHub repo) |
 | Insider / audit gaps | Undetected misuse | Append-only `AuditLog` for auth, MFA, business, task and demo actions; AI activity log (**done**) |
-| Data protection (UK GDPR) | Fines, trust | Data export and account deletion (**done**); per-business AI opt-out (**done**); retention settings field (**schema done**); DPIA, ROPA and processor DPAs (Anthropic, Google, Microsoft, Meta) (**before launch**) |
+| Data protection (UK GDPR) | Fines, trust | Data export (now including assistant chats, AI activity and passkeys) and account deletion that also removes encrypted files (**done, tested**); per-type notification preferences (**done**); per-business AI opt-out (**done**); retention settings field (**schema done**); DPIA, ROPA and processor DPAs (Anthropic, Google, Microsoft, Meta) (**before launch**) |
 
-Not done yet and required before production: HTTPS termination and HSTS at the edge, a real secrets manager/KMS, Postgres RLS, centralised logging and alerting, backups with tested restore, email verification and secure password-reset flow (needs outbound email), passkeys, penetration test.
+Not done yet and required before production: HTTPS termination and HSTS at the edge, a real secrets manager/KMS, Postgres RLS, centralised logging and alerting, backups with tested restore, email verification and secure password-reset flow (needs outbound email), TOTP code replay protection, antivirus scanning of uploads, independent penetration test. See [SECURITY.md](../SECURITY.md).
 
 ## 4. Database schema
 

@@ -20,10 +20,12 @@ import { aiRouter } from "./modules/ai/routes.js";
 import { emailRouter } from "./modules/email/routes.js";
 import { approvalsRouter } from "./modules/approvals/routes.js";
 import { assistantRouter } from "./modules/assistant/routes.js";
+import { passkeysRouter } from "./modules/auth/passkeys.js";
 import { financeRouter } from "./modules/finance/routes.js";
 import { calendarRouter } from "./modules/calendar/routes.js";
 import { documentsRouter } from "./modules/documents/routes.js";
 import { whatsappRouter } from "./modules/whatsapp/routes.js";
+import { teamRouter } from "./modules/team/routes.js";
 import { whatsappWebhook } from "./modules/whatsapp/webhook.js";
 
 export function createApp() {
@@ -49,6 +51,7 @@ export function createApp() {
 
   app.get("/api/health", (_req, res) => res.json({ ok: true }));
   app.use("/api/auth", authRouter);
+  app.use("/api/auth", passkeysRouter);
   app.use("/api/security", requireAuth, securityRouter);
   app.use("/api/businesses", requireAuth, businessesRouter);
   app.use("/api/dashboard", requireAuth, dashboardRouter);
@@ -61,6 +64,7 @@ export function createApp() {
   app.use("/api", requireAuth, calendarRouter);
   app.use("/api", requireAuth, documentsRouter);
   app.use("/api", requireAuth, whatsappRouter);
+  app.use("/api", requireAuth, teamRouter);
   app.use("/api", requireAuth, emailRouter);
   app.use("/api", requireAuth, tasksRouter);
 

@@ -11,15 +11,28 @@ Roles, lowest to highest: `VIEWER` (read), `MEMBER` (tasks), `ADMIN` (edit busin
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | POST | `/auth/register` | `name, email, password` | Password policy enforced. Signs in. |
-| POST | `/auth/login` | `email, password` | Returns `{ user }` or `{ mfaRequired: true }` (pending session, 10 min). 401 generic on failure, 423 when locked. |
+| POST | `/auth/login` | `email, password` | Returns `{ user }` or `{ mfaRequired: true, passkeyAvailable }` (pending session, 10 min). 401 generic on failure, 423 when locked. With MFA on, the failure counter is only reset after the second factor succeeds. |
 | POST | `/auth/mfa/verify` | `code` or `recoveryCode` | Completes MFA sign-in; rotates the session. |
 | POST | `/auth/logout` | | Revokes the session server-side. |
-| GET | `/auth/me` | | `{ user }`, `{ user: null }` or `{ user: null, mfaRequired: true }` |
+| GET | `/auth/me` | | `{ user }`, `{ user: null }` or `{ user: null, mfaRequired: true, passkeyAvailable }` |
 | POST | `/auth/mfa/setup` | `password` | Returns `secret`, `otpauthUrl`, `qrDataUrl`. Secret stored encrypted. |
 | POST | `/auth/mfa/enable` | `code` | Returns 10 recovery codes once. Signs out other sessions. |
-| POST | `/auth/mfa/disable` | `password, code` | |
+| POST | `/auth/mfa/disable` | `password, code` | Also removes all passkeys. |
 | POST | `/auth/mfa/recovery-codes` | `password, code` | Replaces all recovery codes. |
 | POST | `/auth/password` | `currentPassword, newPassword` | Invalidates all other sessions. |
+
+### Passkeys (WebAuthn, second factor)
+
+Passkeys can be added once authenticator-app 2FA is on, and then complete sign-in instead of a 6-digit code. Challenges are random, stored on the server session, single use and expire after 5 minutes. The relying party ID is the hostname of `APP_ORIGIN` and the origin is checked exactly.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/auth/passkeys` | | Your passkeys: label, created, last used. Never the key material. |
+| POST | `/auth/passkeys/register/options` | `password` | Needs MFA on. Max 10 passkeys. |
+| POST | `/auth/passkeys/register/verify` | `response, label?` | Browser registration response. Attestation "none". |
+| DELETE | `/auth/passkeys/:id` | `password` | |
+| POST | `/auth/mfa/passkey/options` | | Pending (password-only) session only. |
+| POST | `/auth/mfa/passkey/verify` | `response` | Checks the credential belongs to the account, the signature, origin and counter; rotates the session. Failures count towards lockout. |
 
 Rate limits (per IP): credential routes 20 / 15 min, MFA routes 10 / 5 min, API 300 / min, AI 30 / hour.
 
@@ -32,9 +45,11 @@ Rate limits (per IP): credential routes 20 / 15 min, MFA routes 10 / 5 min, API 
 | POST | `/security/sessions/revoke-others` | Sign out all other devices |
 | GET | `/security/login-history` | Last 50 sign-in events |
 | GET | `/security/audit-log` | Your actions + actions in businesses you own/admin |
-| GET | `/security/export` | JSON download of your personal data |
-| POST | `/security/delete-account` | `password, code?, confirm: "DELETE"`. Deletes businesses where you're sole owner. |
+| GET | `/security/export` | JSON download of your personal data: profile, memberships, sessions, sign-ins, passkeys (labels only), notifications and preferences, your audit entries, assistant conversations (not those about businesses you've left), AI activity, tasks, approvals you decided, documents you uploaded (metadata) |
+| POST | `/security/delete-account` | `password, code?, confirm: "DELETE"`. Deletes businesses where you're sole owner, including their encrypted files. |
 | GET | `/security/notifications` | Last 50 |
+| GET | `/security/notification-preferences` | Per type: `inApp`, `locked` (new sign-in alerts can't be turned off) |
+| PUT | `/security/notification-preferences` | `preferences: [{ type, inApp }]` |
 | POST | `/security/notifications/:id/read` | |
 | POST | `/security/notifications/read-all` | |
 
@@ -47,6 +62,20 @@ Rate limits (per IP): credential routes 20 / 15 min, MFA routes 10 / 5 min, API 
 | GET | `/businesses/:businessId` | VIEWER | Profile, members, stats |
 | PATCH | `/businesses/:businessId` | ADMIN | Partial update, audited |
 | DELETE | `/businesses/:businessId` | OWNER | Body `confirmName` must equal the name |
+
+## Team (Phase 7)
+
+The app doesn't send email, so an invitation is a one-time link the admin shares. The token (256 bits) is in the URL fragment, only its SHA-256 hash is stored, it expires after 7 days and can be locked to one email address. Nobody can grant a role above their own; only owners invite admins. Max 20 open invitations per business.
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/businesses/:businessId/invitations` | ADMIN | Open invitations (no tokens) |
+| POST | `/businesses/:businessId/invitations` | ADMIN | `role: ADMIN/MEMBER/VIEWER, email?`. Returns the link once |
+| DELETE | `/businesses/:businessId/invitations/:id` | ADMIN | Revoke |
+| POST | `/invitations/preview` | signed in | `token`. Business, role, inviter, `alreadyMember`, `emailMismatch`. 410 if invalid/expired/used |
+| POST | `/invitations/accept` | signed in | `token`. Single use, atomic. Admins are notified |
+| PATCH | `/businesses/:businessId/members/:membershipId` | OWNER | `role`. Not your own, not another owner |
+| DELETE | `/businesses/:businessId/members/:membershipId` | VIEWER+ | Leave (not the only owner), or remove: admins remove members/viewers, owners remove anyone but owners. Access ends immediately |
 
 ## Tasks
 

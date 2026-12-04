@@ -5,6 +5,7 @@ import { decrypt, encrypt, sha256 } from "../../lib/crypto.js";
 import { HttpError } from "../../lib/errors.js";
 import type { Integration, IntegrationProvider } from "../../generated/prisma/client.js";
 import { providerFetch, ProviderError } from "./providers/http.js";
+import { notify } from "../../lib/notify.js";
 
 // OAuth 2.0 authorization code flow with PKCE (S256) for Google and Microsoft.
 // - Read-only scopes on first connect; compose/send requested later, separately.
@@ -147,9 +148,7 @@ export async function getAccessToken(integration: Integration): Promise<string> 
 async function markReauth(integration: Integration, reason: string): Promise<never> {
   await prisma.integration.update({ where: { id: integration.id }, data: { status: "NEEDS_REAUTH", lastError: reason.slice(0, 300) } });
   const owners = await prisma.membership.findMany({ where: { businessId: integration.businessId, role: { in: ["OWNER", "ADMIN"] } }, select: { userId: true } });
-  await prisma.notification.createMany({
-    data: owners.map((o) => ({ userId: o.userId, businessId: integration.businessId, type: "INTEGRATION_DISCONNECTED" as const, title: `${integration.displayName ?? "An email account"} needs to be reconnected`, body: "Access expired or was revoked at the provider.", link: "/integrations" })),
-  });
+  await notify(owners.map((o) => ({ userId: o.userId, businessId: integration.businessId, type: "INTEGRATION_DISCONNECTED" as const, title: `${integration.displayName ?? "An email account"} needs to be reconnected`, body: "Access expired or was revoked at the provider.", link: "/integrations" })));
   throw new HttpError(409, "This account's access has expired. Reconnect it from Integrations.", "needs_reauth");
 }
 

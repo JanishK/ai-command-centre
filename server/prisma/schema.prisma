@@ -63,6 +63,9 @@ model Session {
   lastSeenAt   DateTime  @default(now())
   expiresAt    DateTime // absolute expiry
   revokedAt    DateTime?
+  // Pending WebAuthn challenge for this session (single use, short-lived).
+  webauthnChallenge   String?
+  webauthnChallengeAt DateTime?
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
@@ -165,6 +168,7 @@ model Business {
   aiConversations AiConversation[]
   whatsAppNumbers WhatsAppNumber[]
   importBatches   ImportBatch[]
+  invitations     Invitation[]
 }
 
 model Membership {
@@ -177,6 +181,24 @@ model Membership {
   business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@unique([userId, businessId])
+  @@index([businessId])
+}
+
+// One-time invite link to join a business. Only a hash of the token is stored.
+model Invitation {
+  id          String    @id @default(cuid())
+  businessId  String
+  role        Role
+  tokenHash   String    @unique
+  email       String? // if set, only this account can accept
+  createdById String?
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  acceptedById String?
+  revokedAt   DateTime?
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
   @@index([businessId])
 }
 

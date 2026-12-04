@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FlaskConical, KeyRound, LogOut, Monitor, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
+import { Download, Fingerprint, FlaskConical, KeyRound, LogOut, Monitor, Plus, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
+import { browserSupportsWebAuthn, startRegistration, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
 import { del, get, post } from "@/lib/api";
 import { dateTime, relative } from "@/lib/format";
 import { useMe } from "@/hooks/useAuth";
@@ -55,7 +56,6 @@ function MfaCard() {
           </>
         ) : <Button size="sm" icon={ShieldCheck} onClick={() => setModal("setup")}>Set up two-factor</Button>}
       </div>
-      <p className="border-t border-border px-5 py-3 text-xs text-muted">Passkeys (Face ID, Touch ID, Windows Hello) are planned for Phase 7; the database is ready for them.</p>
 
       <Modal open={modal === "setup"} onClose={close} title="Set up two-factor authentication">
         {codes ? <RecoveryCodes codes={codes} onDone={close} /> : !setup.data ? (
@@ -88,6 +88,67 @@ function MfaCard() {
             <div className="flex justify-end"><Button type="submit" variant={modal === "disable" ? "danger" : "primary"} loading={disable.isPending || regen.isPending}>{modal === "disable" ? "Turn off" : "Generate"}</Button></div>
           </form>
         )}
+      </Modal>
+    </Card>
+  );
+}
+
+interface PasskeyRow { id: string; label: string; createdAt: string; lastUsedAt: string | null }
+function PasskeysCard() {
+  const qc = useQueryClient();
+  const { data: me } = useMe();
+  const mfaOn = !!me?.user?.mfaEnabled;
+  const q = useQuery({ queryKey: ["passkeys"], queryFn: () => get<{ passkeys: PasskeyRow[] }>("/auth/passkeys"), enabled: mfaOn });
+  const [modal, setModal] = useState<null | { mode: "add" } | { mode: "remove"; pk: PasskeyRow }>(null);
+  const [password, setPassword] = useState("");
+  const [label, setLabel] = useState("");
+  const close = () => { setModal(null); setPassword(""); setLabel(""); add.reset(); remove.reset(); };
+  const add = useMutation({
+    mutationFn: async () => {
+      const { options } = await post<{ options: PublicKeyCredentialCreationOptionsJSON }>("/auth/passkeys/register/options", { password });
+      const response = await startRegistration({ optionsJSON: options });
+      return post("/auth/passkeys/register/verify", { response, label: label.trim() || undefined });
+    },
+    onSuccess: () => { close(); qc.invalidateQueries({ queryKey: ["passkeys"] }); },
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => del(`/auth/passkeys/${id}`, { password }),
+    onSuccess: () => { close(); qc.invalidateQueries({ queryKey: ["passkeys"] }); },
+  });
+  const supported = browserSupportsWebAuthn();
+  const addError = add.error instanceof Error && add.error.name === "NotAllowedError" ? new Error("The passkey prompt was cancelled or timed out.") : add.error;
+  return (
+    <Card>
+      <CardHeader icon={Fingerprint} title="Passkeys" description="Use Face ID, Touch ID, Windows Hello or a security key instead of typing a code. Passkeys can't be phished."
+        action={mfaOn && supported ? <Button size="sm" variant="secondary" icon={Plus} onClick={() => setModal({ mode: "add" })}>Add</Button> : undefined} />
+      {!mfaOn ? <p className="px-5 pb-5 text-sm text-muted">Turn on two-factor authentication with an authenticator app first. Passkeys are then an extra way to complete sign-in.</p>
+        : !supported ? <p className="px-5 pb-5 text-sm text-muted">This browser doesn't support passkeys.</p>
+        : q.isLoading ? <div className="px-5 pb-5"><Skeleton className="h-10" /></div>
+        : !q.data?.passkeys.length ? <p className="px-5 pb-5 text-sm text-muted">No passkeys yet.</p>
+        : (
+          <ul className="divide-y divide-border border-t border-border">
+            {q.data.passkeys.map((pk) => (
+              <li key={pk.id} className="flex items-center gap-3 px-5 py-3">
+                <Fingerprint className="size-4 shrink-0 text-muted" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{pk.label}</p>
+                  <p className="text-xs text-muted">Added {dateTime(pk.createdAt)} · {pk.lastUsedAt ? `last used ${relative(pk.lastUsedAt)}` : "not used yet"}</p>
+                </div>
+                <Button size="sm" variant="ghost" aria-label={`Remove ${pk.label}`} onClick={() => setModal({ mode: "remove", pk })}>Remove</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      <Modal open={!!modal} onClose={close} title={modal?.mode === "remove" ? `Remove "${modal.pk.label}"?` : "Add a passkey"}>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (modal?.mode === "remove") remove.mutate(modal.pk.id); else add.mutate(); }}>
+          {modal?.mode === "add" && <>
+            <p className="text-sm text-muted">Your browser will ask you to confirm with your device. The private key never leaves it.</p>
+            <Field label="Name" hint="So you can tell your passkeys apart, e.g. Work laptop."><Input value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} placeholder="Passkey" /></Field>
+          </>}
+          <Field label="Password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus /></Field>
+          <ErrorText error={modal?.mode === "remove" ? remove.error : addError} />
+          <div className="flex justify-end"><Button type="submit" variant={modal?.mode === "remove" ? "danger" : "primary"} loading={add.isPending || remove.isPending}>{modal?.mode === "remove" ? "Remove" : "Continue"}</Button></div>
+        </form>
       </Modal>
     </Card>
   );
@@ -226,7 +287,7 @@ export function SecurityPage() {
     <>
       <PageHeader title="Security & Settings" description="Protect your account and control your data." />
       <div className="grid gap-5 lg:grid-cols-2">
-        <div className="space-y-5"><MfaCard /><SessionsCard /><DemoCard /></div>
+        <div className="space-y-5"><MfaCard /><PasskeysCard /><SessionsCard /><DemoCard /></div>
         <div className="space-y-5"><PasswordCard /><HistoryCard /><PrivacyCard /></div>
       </div>
     </>

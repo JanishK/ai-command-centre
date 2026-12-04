@@ -17,6 +17,7 @@ import { CalendarPage } from "@/pages/Calendar";
 import { DocumentsPage } from "@/pages/Documents";
 import { WhatsAppPage } from "@/pages/WhatsApp";
 import { OAuthCallbackPage } from "@/pages/OAuthCallback";
+import { InvitePage } from "@/pages/Invite";
 
 function Protected() {
   const { data, isLoading } = useMe();
@@ -30,6 +31,7 @@ export function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/invite" element={<InvitePage />} />
       <Route element={<Protected />}>
         <Route index element={<OverviewPage />} />
         <Route path="businesses" element={<BusinessesPage />} />

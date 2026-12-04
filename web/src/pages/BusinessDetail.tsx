@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Trash2 } from "lucide-react";
 import { del, get, patch } from "@/lib/api";
-import type { Business, Role } from "@/lib/types";
+import type { Business } from "@/lib/types";
 import { money, date } from "@/lib/format";
-import { Alert, Badge, BusinessAvatar, Button, Card, CardHeader, DemoBadge, ErrorText, Field, Input, Modal, Skeleton, Stat } from "@/components/ui";
+import { Alert, BusinessAvatar, Button, Card, CardHeader, DemoBadge, ErrorText, Field, Input, Modal, Skeleton, Stat } from "@/components/ui";
 import { BusinessForm, type BusinessInput } from "@/components/BusinessForm";
+import { TeamCard, type Member } from "@/components/TeamCard";
 
 interface Detail {
   business: Business;
-  members: { id: string; role: Role; user: { id: string; name: string; email: string }; since: string }[];
+  members: Member[];
   stats: { openTasks: number; outstandingInvoices: number; outstandingMinor: number };
 }
 
@@ -60,18 +61,7 @@ export function BusinessDetailPage() {
           </div>
         </Card>
         <div className="space-y-5">
-          <Card>
-            <CardHeader icon={Users} title="People with access" />
-            <ul className="divide-y divide-border px-5 pb-3">
-              {members.map((m) => (
-                <li key={m.id} className="flex items-center justify-between gap-2 py-2.5">
-                  <div className="min-w-0"><p className="truncate text-[13.5px] font-medium">{m.user.name}</p><p className="truncate text-xs text-muted">{m.user.email}</p></div>
-                  <Badge tone={m.role === "OWNER" ? "accent" : "neutral"}>{m.role.toLowerCase()}</Badge>
-                </li>
-              ))}
-            </ul>
-            <p className="px-5 pb-4 text-xs text-muted">Inviting team members needs outbound email, which arrives with the email phase.</p>
-          </Card>
+          <TeamCard businessId={b.id} businessName={b.name} myRole={b.role} members={members} />
           <Card>
             <CardHeader title="In this workspace" />
             <ul className="space-y-1.5 px-5 pb-4 text-[13px]">

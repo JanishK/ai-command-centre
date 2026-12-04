@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { detectInjection } from "../email/security.js";
+import { notify } from "../../lib/notify.js";
 
 export interface InboundMessage { from: string; name?: string | null; id: string; timestamp: Date; text: string }
 
@@ -31,9 +32,7 @@ export async function ingestInbound(number: { id: string; businessId: string }, 
   });
   if (urgent) {
     const admins = await prisma.membership.findMany({ where: { businessId: number.businessId, role: { in: ["OWNER", "ADMIN"] } }, select: { userId: true } });
-    await prisma.notification.createMany({
-      data: admins.map((a) => ({ userId: a.userId, businessId: number.businessId, type: "URGENT_WHATSAPP" as const, title: `Urgent WhatsApp from ${m.name ?? `+${m.from}`}`, body: m.text.slice(0, 200), link: `/whatsapp?c=${convo.id}` })),
-    });
+    await notify(admins.map((a) => ({ userId: a.userId, businessId: number.businessId, type: "URGENT_WHATSAPP" as const, title: `Urgent WhatsApp from ${m.name ?? `+${m.from}`}`, body: m.text.slice(0, 200), link: `/whatsapp?c=${convo.id}` })));
   }
   return convo;
 }

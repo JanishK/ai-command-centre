@@ -5,6 +5,7 @@ import { hashPassword, verifyPassword } from "../../lib/password.js";
 import { randomToken } from "../../lib/crypto.js";
 import { clientIp } from "../../lib/audit.js";
 import { describeDevice } from "../../middleware/session.js";
+import { notify } from "../../lib/notify.js";
 
 export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCK_MINUTES = 15;
@@ -18,15 +19,10 @@ export const publicUser = (u: User) => ({
 });
 
 export async function recordFailedLogin(user: User) {
-  const failed = user.failedLoginCount + 1;
-  await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      failedLoginCount: failed,
-      // lock on every 5th consecutive failure
-      lockedUntil: failed % MAX_FAILED_ATTEMPTS === 0 ? new Date(Date.now() + LOCK_MINUTES * 60_000) : user.lockedUntil,
-    },
-  });
+  // Atomic increment, so parallel attempts can't skip past the lock threshold.
+  const { failedLoginCount: failed } = await prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: { increment: 1 } }, select: { failedLoginCount: true } });
+  // lock on every 5th consecutive failure
+  if (failed % MAX_FAILED_ATTEMPTS === 0) await prisma.user.update({ where: { id: user.id }, data: { lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) } });
 }
 
 /**
@@ -48,15 +44,13 @@ export async function detectSuspicious(req: Request, user: User): Promise<boolea
   if (prior === 0) return false;
   const sameDevice = seen && describeDevice(seen.userAgent ?? undefined) === device;
   if (sameDevice) return false;
-  await prisma.notification.create({
-    data: {
+  await notify([{
       userId: user.id,
       type: "SUSPICIOUS_LOGIN",
       title: "New sign-in to your account",
       body: `${device} from ${clientIp(req)}. If this wasn't you, sign out all sessions and change your password.`,
       link: "/security",
-    },
-  });
+    }]);
   return true;
 }
 

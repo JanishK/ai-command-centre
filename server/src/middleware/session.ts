@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { env, isProd } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
 import { randomToken, sha256 } from "../lib/crypto.js";
-import { unauthorized } from "../lib/errors.js";
+import { HttpError, unauthorized } from "../lib/errors.js";
 import { clientIp } from "../lib/audit.js";
 
 // Opaque, server-side sessions. The cookie holds a random token; the DB holds
@@ -87,6 +87,8 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction) {
 /** Requires a session that has passed password but is waiting for MFA. */
 export function requirePendingMfa(req: Request, _res: Response, next: NextFunction) {
   if (!req.auth || req.auth.session.mfaVerified) return next(unauthorized("No sign-in is waiting for a code"));
+  // A pending session can't keep guessing codes once the account is locked.
+  if (req.auth.user.lockedUntil && req.auth.user.lockedUntil > new Date()) return next(new HttpError(423, "Too many failed attempts. This account is locked for a few minutes.", "locked"));
   next();
 }
 

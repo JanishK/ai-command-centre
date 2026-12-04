@@ -69,7 +69,7 @@ describe("auth", () => {
     // Password alone no longer gives access
     const fresh = request.agent(app);
     const login = await fresh.post("/api/auth/login").set(H).send({ email, password: STRONG });
-    expect(login.body).toEqual({ mfaRequired: true });
+    expect(login.body).toEqual({ mfaRequired: true, passkeyAvailable: false });
     expect((await fresh.get("/api/businesses")).status).toBe(401);
     expect((await fresh.get("/api/auth/me")).body.mfaRequired).toBe(true);
 

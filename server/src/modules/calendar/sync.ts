@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { getAccessToken } from "../email/oauth.js";
 import { providerFetch, ProviderError } from "../email/providers/http.js";
+import { notify } from "../../lib/notify.js";
 
 // Read-only calendar sync from Google Calendar and Microsoft Graph. Events are
 // mirrored into CalendarEvent for a rolling window and are never written back.
@@ -113,7 +114,7 @@ export async function sendEventReminders() {
     if (!count) continue;
     const admins = await prisma.membership.findMany({ where: { businessId: ev.businessId, role: { in: ["OWNER", "ADMIN"] } }, select: { userId: true } });
     const when = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", ...(ev.allDay ? {} : { hour: "2-digit", minute: "2-digit" }), timeZone: "Europe/London" }).format(ev.startsAt);
-    await prisma.notification.createMany({ data: admins.map((a) => ({ userId: a.userId, businessId: ev.businessId, type: "DEADLINE" as const, title: `Coming up: ${ev.title.slice(0, 120)}`, body: when, link: `/calendar?date=${ev.startsAt.toISOString().slice(0, 10)}` })) });
+    await notify(admins.map((a) => ({ userId: a.userId, businessId: ev.businessId, type: "DEADLINE" as const, title: `Coming up: ${ev.title.slice(0, 120)}`, body: when, link: `/calendar?date=${ev.startsAt.toISOString().slice(0, 10)}` })));
   }
   return due.length;
 }

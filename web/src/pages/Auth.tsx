@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, KeyRound, Lock, ShieldCheck } from "lucide-react";
+import { Check, Fingerprint, KeyRound, Lock, ShieldCheck } from "lucide-react";
+import { browserSupportsWebAuthn, startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import { post } from "@/lib/api";
 import { useMe } from "@/hooks/useAuth";
 import { Button, ErrorText, Field, Input, cn } from "@/components/ui";
@@ -41,28 +42,43 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
   );
 }
 
+export const pendingInvite = () => { try { return sessionStorage.getItem("pendingInvite"); } catch { return null; } };
+// A cancelled browser prompt isn't an error worth a red message.
+const passkeyError = (e: unknown) => (e instanceof Error && e.name === "NotAllowedError" ? new Error("The passkey prompt was cancelled or timed out. Try again, or use your authenticator code.") : e);
+
 export function LoginPage() {
   const { data } = useMe();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [step, setStep] = useState<"password" | "mfa">(data?.mfaRequired ? "mfa" : "password");
+  const [hasPasskey, setHasPasskey] = useState(!!data?.passkeyAvailable);
   const [useRecovery, setUseRecovery] = useState(false);
   const [form, setForm] = useState({ email: "", password: "", code: "", recoveryCode: "" });
 
   const done = async () => {
     await qc.invalidateQueries({ queryKey: ["me"] });
-    navigate("/", { replace: true });
+    navigate(pendingInvite() ? "/invite" : "/", { replace: true });
   };
   const login = useMutation({
-    mutationFn: () => post<{ mfaRequired?: boolean }>("/auth/login", { email: form.email, password: form.password }),
-    onSuccess: (r) => (r.mfaRequired ? setStep("mfa") : done()),
+    mutationFn: () => post<{ mfaRequired?: boolean; passkeyAvailable?: boolean }>("/auth/login", { email: form.email, password: form.password }),
+    onSuccess: (r) => { if (r.mfaRequired) { setHasPasskey(!!r.passkeyAvailable); setStep("mfa"); } else done(); },
   });
   const verify = useMutation({
     mutationFn: () => post("/auth/mfa/verify", useRecovery ? { recoveryCode: form.recoveryCode } : { code: form.code }),
     onSuccess: done,
   });
+  // Passkey: the server issues a single-use challenge, the browser asks the
+  // authenticator (Face ID, Touch ID, Windows Hello, a security key) to sign it.
+  const passkey = useMutation({
+    mutationFn: async () => {
+      const { options } = await post<{ options: PublicKeyCredentialRequestOptionsJSON }>("/auth/mfa/passkey/options");
+      const response = await startAuthentication({ optionsJSON: options });
+      return post("/auth/mfa/passkey/verify", { response });
+    },
+    onSuccess: done,
+  });
 
-  if (data?.user) return <Navigate to="/" replace />;
+  if (data?.user) return <Navigate to={pendingInvite() ? "/invite" : "/"} replace />;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -88,8 +104,11 @@ export function LoginPage() {
             <Input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} placeholder="123456" required className="text-center text-lg tracking-[0.4em] tabular" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.replace(/\D/g, "") })} autoFocus />
           </Field>
         )}
-        <ErrorText error={login.error ?? verify.error} />
+        <ErrorText error={login.error ?? verify.error ?? passkeyError(passkey.error)} />
         <Button type="submit" className="w-full" loading={login.isPending || verify.isPending}>{step === "password" ? "Sign in" : "Verify"}</Button>
+        {step === "mfa" && hasPasskey && browserSupportsWebAuthn() && (
+          <Button type="button" variant="secondary" icon={Fingerprint} className="w-full" loading={passkey.isPending} onClick={() => passkey.mutate()}>Use a passkey instead</Button>
+        )}
       </form>
     </AuthLayout>
   );
@@ -113,7 +132,7 @@ export function RegisterPage() {
     },
   });
   // New accounts go straight to two-factor setup.
-  if (data?.user) return <Navigate to={registered ? "/security?setup=mfa" : "/"} replace />;
+  if (data?.user) return <Navigate to={pendingInvite() ? "/invite" : registered ? "/security?setup=mfa" : "/"} replace />;
   return (
     <AuthLayout title="Create your account" subtitle="You'll set up two-factor authentication straight after." footer={<>Already have an account? <Link to="/login" className="font-medium text-text hover:underline">Sign in</Link></>}>
       <form onSubmit={(e) => { e.preventDefault(); register.mutate(); }} className="space-y-4">

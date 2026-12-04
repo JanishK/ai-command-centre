@@ -8,6 +8,7 @@ import { demo } from "./providers/demo.js";
 import type { MailProvider } from "./providers/types.js";
 import { ProviderError } from "./providers/http.js";
 import { detectInjection, phishingSignals } from "./security.js";
+import { notify } from "../../lib/notify.js";
 
 export function providerFor(p: IntegrationProvider): MailProvider {
   if (p === "GOOGLE") return gmail;
@@ -62,9 +63,7 @@ export async function syncAccount(emailAccountId: string) {
       }
       if (!existing && signals.score >= 60) {
         const admins = await prisma.membership.findMany({ where: { businessId: account.businessId, role: { in: ["OWNER", "ADMIN"] } }, select: { userId: true } });
-        await prisma.notification.createMany({
-          data: admins.map((a) => ({ userId: a.userId, businessId: account.businessId, type: "IMPORTANT_EMAIL" as const, title: `Possible phishing email: "${t.subject.slice(0, 80)}"`, body: signals.reasons.join(". "), link: `/emails?thread=${thread.id}` })),
-        });
+        await notify(admins.map((a) => ({ userId: a.userId, businessId: account.businessId, type: "IMPORTANT_EMAIL" as const, title: `Possible phishing email: "${t.subject.slice(0, 80)}"`, body: signals.reasons.join(". "), link: `/emails?thread=${thread.id}` })));
       }
     }
     await prisma.emailAccount.update({ where: { id: account.id }, data: { lastSyncAt: new Date(), syncError: null } });
