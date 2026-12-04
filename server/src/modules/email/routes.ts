@@ -9,8 +9,9 @@ import { audit } from "../../lib/audit.js";
 import { aiLimiter } from "../../middleware/rateLimit.js";
 import { requireBusinessRole } from "../../middleware/businessAccess.js";
 import { scopedBusinessIds } from "../dashboard/service.js";
-import { consumeState, exchangeCode, fetchMailboxAddress, revokeAtProvider, scopesGrantSend, startAuth, type OAuthProvider } from "./oauth.js";
+import { consumeState, exchangeCode, fetchMailboxAddress, revokeAtProvider, scopesGrantCalendar, scopesGrantSend, startAuth, type OAuthProvider } from "./oauth.js";
 import { syncAccount } from "./sync.js";
+import { syncCalendar } from "../calendar/sync.js";
 import { analyseThread, draftReply, type Analysis } from "./ai.js";
 import { accountFor, requireRoleFor, threadFor } from "./access.js";
 
@@ -37,19 +38,30 @@ emailRouter.post("/email/accounts/:accountId/enable-send", async (req, res) => {
   res.json({ authUrl });
 });
 
+// Separate, explicit step to request read-only calendar access for one account.
+emailRouter.post("/email/accounts/:accountId/enable-calendar", async (req, res) => {
+  const account = await accountFor(req.auth!.user.id, String(req.params.accountId), "ADMIN");
+  if (account.provider === "DEMO") throw badRequest("The demo inbox has no calendar to connect.");
+  const authUrl = await startAuth({
+    provider: account.provider as OAuthProvider, purpose: "enable_calendar", userId: req.auth!.user.id, sessionId: req.auth!.session.id,
+    businessId: account.businessId, emailAccountId: account.id, loginHint: account.address,
+  });
+  res.json({ authUrl });
+});
+
 // Completion: the web app posts the code + state it received on its callback page.
 emailRouter.post("/email/oauth/:provider/complete", async (req, res) => {
   const provider = parse(providerParam, req.params.provider);
   const { code, state } = parse(z.object({ code: z.string().min(1).max(2048), state: z.string().min(20).max(200) }), req.body);
   const st = await consumeState(state, provider, req.auth!.session.id, req.auth!.user.id);
   await requireRoleFor(req.auth!.user.id, st.businessId, "ADMIN");
-  const purpose = st.purpose === "enable_send" ? "enable_send" : "connect";
+  const purpose = st.purpose === "enable_send" || st.purpose === "enable_calendar" ? st.purpose : "connect";
   const tokens = await exchangeCode(provider, code, st.codeVerifier, purpose);
   const address = await fetchMailboxAddress(provider, tokens.access_token);
   if (!address) throw new HttpError(502, "The provider didn't return a mailbox address.");
 
   let account;
-  if (purpose === "enable_send") {
+  if (purpose !== "connect") {
     account = await prisma.emailAccount.findUnique({ where: { id: st.emailAccountId ?? "" }, include: { integration: true } });
     if (!account || account.businessId !== st.businessId) throw badRequest("Account not found");
     if (account.address !== address) throw badRequest(`You signed in as ${address}, but this account is ${account.address}. Try again and choose the right account.`);
@@ -68,13 +80,15 @@ emailRouter.post("/email/oauth/:provider/complete", async (req, res) => {
     : await prisma.integration.create({ data: { businessId: st.businessId, provider, status: "CONNECTED", scopes: mergedScopes, displayName: address, externalAccountId: address, connectedAt: new Date(), connectedById: req.auth!.user.id } });
   await prisma.oAuthCredential.upsert({ where: { integrationId: integration.id }, create: { integrationId: integration.id, refreshTokenEnc: null, ...credData }, update: credData });
   const canSend = scopesGrantSend(provider, mergedScopes);
+  const canReadCalendar = scopesGrantCalendar(provider, mergedScopes);
   const saved = account
-    ? await prisma.emailAccount.update({ where: { id: account.id }, data: { canSend, syncError: null } })
-    : await prisma.emailAccount.create({ data: { businessId: st.businessId, integrationId: integration.id, provider, address, canSend } });
-  await audit(req, purpose === "enable_send" ? "email.enable_send" : "email.connect", { businessId: st.businessId, targetType: "email_account", targetId: saved.id, metadata: { provider, address, scopes: mergedScopes } });
+    ? await prisma.emailAccount.update({ where: { id: account.id }, data: { canSend, canReadCalendar, syncError: null } })
+    : await prisma.emailAccount.create({ data: { businessId: st.businessId, integrationId: integration.id, provider, address, canSend, canReadCalendar } });
+  await audit(req, purpose === "enable_send" ? "email.enable_send" : purpose === "enable_calendar" ? "calendar.enable" : "email.connect", { businessId: st.businessId, targetType: "email_account", targetId: saved.id, metadata: { provider, address, scopes: mergedScopes } });
   // First sync in the background; the UI shows progress via lastSyncAt.
-  syncAccount(saved.id).catch(() => undefined);
-  res.json({ account: { id: saved.id, address, canSend, businessId: st.businessId } });
+  if (purpose === "enable_calendar") syncCalendar(saved.id).catch(() => undefined);
+  else syncAccount(saved.id).catch(() => undefined);
+  res.json({ account: { id: saved.id, address, canSend, canReadCalendar, businessId: st.businessId }, purpose });
 });
 
 // Disconnect: revoke at the provider where supported, delete tokens, delete synced mail.
@@ -92,7 +106,7 @@ emailRouter.get("/email/accounts", async (req, res) => {
     where: { businessId: { in: ids } },
     orderBy: { createdAt: "asc" },
     select: {
-      id: true, address: true, provider: true, canSend: true, lastSyncAt: true, syncError: true, businessId: true,
+      id: true, address: true, provider: true, canSend: true, canReadCalendar: true, calendarSyncedAt: true, calendarError: true, lastSyncAt: true, syncError: true, businessId: true,
       business: { select: { name: true, brandColor: true, isDemo: true } }, integration: { select: { status: true, scopes: true } },
       _count: { select: { threads: { where: { isUnread: true, isArchived: false, folder: "INBOX" } } } },
     },

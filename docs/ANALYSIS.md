@@ -94,6 +94,7 @@ The full schema is in `server/prisma/schema.prisma` (31 models including `OAuthS
 - **Integrations:** `Integration` (provider, status, granted scopes), `OAuthCredential` (encrypted tokens, key version)
 - **Communication:** `EmailAccount`, `EmailThread`, `WhatsAppConversation` (consent, last inbound for the 24h window), `Message` (shared by email and WhatsApp)
 - **AI & approvals:** `AiResponse`, `PendingApproval` (action enum, structured payload, edited payload, decider, execution result), `AiActivityLog`
+- **Calendar & documents:** `CalendarEvent` (local or mirrored from a connected calendar, read-only), `Document` (encrypted file key, content-detected type, hash, AI summary, soft delete)
 - **Finance:** `Customer`, `ExpenseCategory`, `Transaction` (minor units, source, flags, import fingerprint), `ImportBatch` (for undo), `Invoice` (receivable/payable, status)
 - **Operations:** `Task`, `CalendarEvent`, `Document` (private storage key, hash, extracted text)
 - **Notifications & audit:** `Notification`, `NotificationPreference`, `AuditLog`

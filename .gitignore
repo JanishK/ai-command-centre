@@ -9,3 +9,4 @@ coverage/
 server/uploads/
 server/src/generated/
 *.tsbuildinfo
+server/storage/

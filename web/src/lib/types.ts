@@ -35,7 +35,7 @@ export interface Overview {
 
 export type EmailProvider = "GOOGLE" | "MICROSOFT" | "DEMO" | "IMAP";
 export interface EmailAccount {
-  id: string; address: string; provider: EmailProvider; canSend: boolean; lastSyncAt: string | null; syncError: string | null; businessId: string;
+  id: string; address: string; provider: EmailProvider; canSend: boolean; canReadCalendar: boolean; calendarSyncedAt: string | null; calendarError: string | null; lastSyncAt: string | null; syncError: string | null; businessId: string;
   business: { name: string; brandColor: string; isDemo: boolean }; integration: { status: string; scopes: string }; _count: { threads: number };
 }
 export interface PhishingSignals { score: number; reasons: string[] }
@@ -93,3 +93,20 @@ export interface FinanceReport {
   uncategorisedCount: number; mixedCurrencies: boolean; flaggedCount: number; receivable: CurTotal[]; payable: CurTotal[]; businessCount: number;
 }
 export interface CategorySuggestion { transactionId: string; description: string; amountMinor: number; currency: string; categoryId: string; categoryName: string; confidence: "high" | "medium" | "low" }
+
+// ── Calendar & documents (Phase 6) ──
+export interface CalendarEvent {
+  id: string; title: string; description: string | null; location: string | null; startsAt: string; endsAt: string; allDay: boolean; isImportant: boolean;
+  provider: string | null; htmlLink: string | null; emailAccountId: string | null; businessId: string; createdAt: string;
+  business: { name: string; brandColor: string; isDemo: boolean }; emailAccount: { address: string } | null;
+}
+export interface ConnectedCalendar { id: string; address: string; provider: string; calendarSyncedAt: string | null; calendarError: string | null; businessId: string }
+export type DocumentKind = "INVOICE" | "CONTRACT" | "RECEIPT" | "AGREEMENT" | "REPORT" | "POLICY" | "CORRESPONDENCE" | "OTHER";
+export interface DocumentItem {
+  id: string; kind: DocumentKind; title: string; originalName: string; mimeType: string; sizeBytes: number; notes: string | null; createdAt: string; deletedAt: string | null;
+  aiSummarisedAt: string | null; businessId: string; business: { name: string; brandColor: string; isDemo: boolean };
+}
+export interface DocAnalysis {
+  summary: string; documentType: string; parties: string[]; keyDates: { date: string; label: string }[];
+  amounts: { label: string; amount: string; currency: string }[]; actionItems: string[]; risks: string[]; injectionAttempt: boolean;
+}

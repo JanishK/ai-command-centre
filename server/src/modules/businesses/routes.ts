@@ -1,7 +1,8 @@
 import { Router } from "express";
+import { purgeFiles } from "../documents/service.js";
 import { z } from "zod";
 import { prisma } from "../../lib/prisma.js";
-import { parse } from "../../lib/validate.js";
+import { parse, parsePatch } from "../../lib/validate.js";
 import { badRequest } from "../../lib/errors.js";
 import { audit } from "../../lib/audit.js";
 import { requireBusinessRole } from "../../middleware/businessAccess.js";
@@ -73,7 +74,7 @@ businessesRouter.get("/:businessId", requireBusinessRole("VIEWER"), async (req, 
 });
 
 businessesRouter.patch("/:businessId", requireBusinessRole("ADMIN"), async (req, res) => {
-  const data = parse(businessInput.partial(), req.body);
+  const data = parsePatch(businessInput, req.body);
   const business = await prisma.business.update({ where: { id: req.membership!.businessId }, data, select: fields });
   await audit(req, "business.update", { businessId: business.id, targetType: "business", targetId: business.id, metadata: { fields: Object.keys(data) } });
   res.json({ business: { ...business, role: req.membership!.role } });
@@ -85,6 +86,7 @@ businessesRouter.delete("/:businessId", requireBusinessRole("OWNER"), async (req
   const business = req.membership!.business;
   if (confirmName.trim() !== business.name) throw badRequest("Type the business name exactly to confirm");
   await audit(req, "business.delete", { targetType: "business", targetId: business.id, metadata: { name: business.name } });
+  await purgeFiles({ businessId: business.id }); // stored documents aren't covered by the database cascade
   await prisma.business.delete({ where: { id: business.id } });
   res.json({ ok: true });
 });

@@ -26,6 +26,8 @@ const schema = z.object({
   WHATSAPP_ACCESS_TOKEN: z.string().optional().default(""),
   WHATSAPP_APP_SECRET: z.string().optional().default(""),
   WHATSAPP_VERIFY_TOKEN: z.string().optional().default(""),
+  // Private folder for uploaded documents (encrypted at rest). Never served as static files.
+  STORAGE_DIR: z.string().min(1).optional().default("./storage"),
   WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).optional().default("v23.0"),
 });
 

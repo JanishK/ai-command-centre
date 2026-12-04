@@ -21,6 +21,8 @@ import { emailRouter } from "./modules/email/routes.js";
 import { approvalsRouter } from "./modules/approvals/routes.js";
 import { assistantRouter } from "./modules/assistant/routes.js";
 import { financeRouter } from "./modules/finance/routes.js";
+import { calendarRouter } from "./modules/calendar/routes.js";
+import { documentsRouter } from "./modules/documents/routes.js";
 import { whatsappRouter } from "./modules/whatsapp/routes.js";
 import { whatsappWebhook } from "./modules/whatsapp/webhook.js";
 
@@ -56,6 +58,8 @@ export function createApp() {
   app.use("/api/approvals", requireAuth, approvalsRouter);
   app.use("/api/assistant", requireAuth, assistantRouter);
   app.use("/api", requireAuth, financeRouter);
+  app.use("/api", requireAuth, calendarRouter);
+  app.use("/api", requireAuth, documentsRouter);
   app.use("/api", requireAuth, whatsappRouter);
   app.use("/api", requireAuth, emailRouter);
   app.use("/api", requireAuth, tasksRouter);

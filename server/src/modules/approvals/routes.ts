@@ -4,7 +4,7 @@ import { windowOpen } from "../whatsapp/cloud.js";
 import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
-import { parse } from "../../lib/validate.js";
+import { parse, parsePatch } from "../../lib/validate.js";
 import { badRequest, HttpError, notFound } from "../../lib/errors.js";
 import { audit } from "../../lib/audit.js";
 import { scopedBusinessIds } from "../dashboard/service.js";
@@ -73,7 +73,7 @@ approvalsRouter.patch("/:id", async (req, res) => {
   if (a.status !== "PENDING") throw badRequest("This item has already been decided.");
   const edit = a.action === "SEND_WHATSAPP"
     ? parse(z.object({ body: z.string().trim().min(1, "The message is empty").max(4096) }), req.body)
-    : parse(EmailPayload.pick({ to: true, cc: true, subject: true, body: true }).partial(), req.body);
+    : parsePatch(EmailPayload.pick({ to: true, cc: true, subject: true, body: true }), req.body);
   const editedPayload = { ...((a.editedPayload as object | null) ?? {}), ...edit };
   const updated = await prisma.pendingApproval.update({ where: { id: a.id }, data: { editedPayload } });
   res.json({ approval: { ...updated, effective: a.action === "SEND_WHATSAPP" ? waEffective(updated) : effective(updated) } });

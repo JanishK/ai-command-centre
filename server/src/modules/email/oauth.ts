@@ -14,16 +14,18 @@ import { providerFetch, ProviderError } from "./providers/http.js";
 //   with the session cookie, so a flow can't be completed in another account.
 
 export type OAuthProvider = "GOOGLE" | "MICROSOFT";
-export type Purpose = "connect" | "enable_send";
+export type Purpose = "connect" | "enable_send" | "enable_calendar";
 
 export const SCOPES: Record<OAuthProvider, Record<Purpose, string[]>> = {
   GOOGLE: {
     connect: ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"],
     enable_send: ["https://www.googleapis.com/auth/gmail.compose"],
+    enable_calendar: ["https://www.googleapis.com/auth/calendar.events.readonly"],
   },
   MICROSOFT: {
     connect: ["openid", "email", "offline_access", "User.Read", "Mail.Read"],
     enable_send: ["offline_access", "Mail.ReadWrite", "Mail.Send"],
+    enable_calendar: ["offline_access", "Calendars.Read"],
   },
 };
 
@@ -105,6 +107,13 @@ export const scopesGrantSend = (provider: IntegrationProvider, scopes: string) =
   if (provider === "GOOGLE") return s.includes("https://www.googleapis.com/auth/gmail.compose");
   if (provider === "MICROSOFT") return s.some((x) => /Mail\.Send$/i.test(x)) && s.some((x) => /Mail\.ReadWrite$/i.test(x));
   return provider === "DEMO";
+};
+
+export const scopesGrantCalendar = (provider: IntegrationProvider, scopes: string) => {
+  const s = scopes.split(/\s+/);
+  if (provider === "GOOGLE") return s.some((x) => /\/auth\/calendar(\.events)?(\.readonly)?$/.test(x));
+  if (provider === "MICROSOFT") return s.some((x) => /Calendars\.Read(Write)?$/i.test(x));
+  return false;
 };
 
 /** Returns a valid access token, refreshing (and re-encrypting) when needed. */

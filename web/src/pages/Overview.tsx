@@ -207,7 +207,7 @@ export function OverviewPage() {
                     </li>
                   ))}
                 </ul>
-              ) : <p className="text-[13px] text-muted">No upcoming meetings. Google and Outlook calendars connect in a later phase.</p>}
+              ) : <p className="text-[13px] text-muted">No upcoming events. Add one on the Calendar page or connect a Google or Outlook calendar in Integrations.</p>}
             </div>
           </Card>
 

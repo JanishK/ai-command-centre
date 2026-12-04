@@ -73,12 +73,12 @@ export function BusinessDetailPage() {
             <p className="px-5 pb-4 text-xs text-muted">Inviting team members needs outbound email, which arrives with the email phase.</p>
           </Card>
           <Card>
-            <CardHeader title="Coming to this workspace" />
-            <ul className="space-y-1.5 px-5 pb-4 text-[13px] text-muted">
-              <li>Customers and documents library (Phase 6)</li>
-              <li>Connected email accounts (Phase 2)</li>
-              <li>Transactions and invoices (Phase 5)</li>
-              <li>Important dates and reminders (Phase 6)</li>
+            <CardHeader title="In this workspace" />
+            <ul className="space-y-1.5 px-5 pb-4 text-[13px]">
+              <li><Link className="text-accent hover:underline" to={`/finances?business=${b.id}`}>Finances: transactions, invoices and reports</Link></li>
+              <li><Link className="text-accent hover:underline" to="/documents">Documents</Link></li>
+              <li><Link className="text-accent hover:underline" to="/calendar">Calendar and deadlines</Link></li>
+              <li><Link className="text-accent hover:underline" to="/integrations">Connected email, calendars and WhatsApp</Link></li>
             </ul>
           </Card>
           {b.role === "OWNER" && (

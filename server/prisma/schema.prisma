@@ -262,10 +262,15 @@ model EmailAccount {
   syncCursor    String? // Gmail historyId / Graph deltaLink
   lastSyncAt    DateTime?
   syncError     String?
+  // Read-only calendar access, granted separately like sending.
+  canReadCalendar Boolean    @default(false)
+  calendarSyncedAt DateTime?
+  calendarError String?
   createdAt     DateTime     @default(now())
   business      Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
   integration   Integration  @relation(fields: [integrationId], references: [id], onDelete: Cascade)
   threads       EmailThread[]
+  calendarEvents CalendarEvent[]
 
   @@unique([businessId, address])
 }
@@ -485,7 +490,7 @@ model OAuthState {
   userId        String
   businessId    String
   provider      IntegrationProvider
-  purpose       String // "connect" | "enable_send"
+  purpose       String // "connect" | "enable_send" | "enable_calendar"
   emailAccountId String?
   codeVerifierEnc String
   expiresAt     DateTime
@@ -695,10 +700,19 @@ model CalendarEvent {
   endsAt        DateTime
   providerEventId String?
   provider      IntegrationProvider?
+  // Set for events synced (read-only) from a connected Google/Microsoft calendar.
+  emailAccountId String?
+  allDay        Boolean  @default(false)
   isImportant   Boolean  @default(false)
+  remindedAt    DateTime?
+  htmlLink      String?
+  createdById   String?
   createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
   business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  emailAccount  EmailAccount? @relation(fields: [emailAccountId], references: [id], onDelete: Cascade)
 
+  @@unique([emailAccountId, providerEventId])
   @@index([businessId, startsAt])
 }
 
@@ -718,12 +732,16 @@ model Document {
   businessId  String
   kind        DocumentKind @default(OTHER)
   title       String
-  // key in private object storage — never a public URL
-  storageKey  String
+  // key in private storage (encrypted at rest) — never a public URL
+  storageKey  String       @unique
+  originalName String      @default("")
   mimeType    String
   sizeBytes   Int
   sha256      String
-  extractedText String? // for search / AI, populated by a background job
+  extractedText String? // plain-text files only, for search
+  notes       String?
+  aiSummary   Json?
+  aiSummarisedAt DateTime?
   uploadedById String?
   createdAt   DateTime     @default(now())
   deletedAt   DateTime?

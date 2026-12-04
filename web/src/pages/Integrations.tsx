@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, ChevronDown, Landmark, LogIn, Mail, MessageCircle, RefreshCw, Send, Server, Unplug, type LucideIcon } from "lucide-react";
+import { Bot, CalendarDays, ChevronDown, Landmark, LogIn, Mail, MessageCircle, RefreshCw, Send, Server, Unplug, type LucideIcon } from "lucide-react";
 import { del, get, post } from "@/lib/api";
 import type { Business, EmailAccount } from "@/lib/types";
 import { relative } from "@/lib/format";
@@ -14,7 +14,7 @@ const ICON: Record<string, LucideIcon> = { ANTHROPIC: Bot, GOOGLE: Mail, MICROSO
 // pretends a connection exists.
 const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; scopes?: string[]; note?: string }> = {
   ANTHROPIC: {
-    what: "Powers the daily briefing, email summaries, triage and draft replies (and the assistant in a later phase).",
+    what: "Powers the AI assistant, daily briefing, email and WhatsApp summaries, draft replies, category suggestions and document summaries.",
     steps: [
       "Sign in at console.anthropic.com (this is separate from a Claude.ai chat subscription, which does not give apps API access).",
       "Add billing, then go to API keys and create a key for this app.",
@@ -27,14 +27,14 @@ const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; sco
   GOOGLE: {
     what: "Read Gmail / Google Workspace inboxes. Sending is a separate permission you grant per account.",
     steps: [
-      "In Google Cloud Console, create a project and enable the Gmail API.",
+      "In Google Cloud Console, create a project and enable the Gmail API (and the Google Calendar API if you'll add calendars).",
       "Configure the OAuth consent screen (Internal for Workspace, or External with your own addresses as test users).",
       "Create an OAuth client of type Web application with authorised redirect URI http://localhost:5173/oauth/callback/google.",
       "Put the client ID and secret in server/.env and restart the server. A Connect button then appears here.",
       "Gmail read scopes are 'restricted': a public app needs Google verification and a security assessment. For your own accounts, test-user mode works.",
     ],
     env: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
-    scopes: ["openid email", "gmail.readonly", "(only if you enable sending) gmail.compose"],
+    scopes: ["openid email", "gmail.readonly", "(only if you enable sending) gmail.compose", "(only if you add the calendar) calendar.events.readonly"],
     note: "Disconnecting revokes the app's access at Google and deletes the tokens and synced mail from this app.",
   },
   MICROSOFT: {
@@ -43,11 +43,11 @@ const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; sco
       "In the Microsoft Entra admin centre, open App registrations and create a new registration (choose which account types may sign in).",
       "Add a Web redirect URI: http://localhost:5173/oauth/callback/microsoft.",
       "Under Certificates & secrets, create a client secret.",
-      "Under API permissions, add delegated User.Read, Mail.Read and offline_access (and Mail.ReadWrite, Mail.Send if you'll enable sending).",
+      "Under API permissions, add delegated User.Read, Mail.Read and offline_access (and Mail.ReadWrite, Mail.Send if you'll enable sending; Calendars.Read if you'll add the calendar).",
       "Put the client ID, secret and tenant (or 'common') in server/.env and restart the server.",
     ],
     env: ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET", "MICROSOFT_TENANT_ID"],
-    scopes: ["User.Read", "Mail.Read", "offline_access", "(only if you enable sending) Mail.ReadWrite, Mail.Send"],
+    scopes: ["User.Read", "Mail.Read", "offline_access", "(only if you enable sending) Mail.ReadWrite, Mail.Send", "(only if you add the calendar) Calendars.Read"],
     note: "Microsoft has no API to revoke an app's consent. Disconnecting deletes the tokens and synced mail here; to remove the consent too, visit myapps.microsoft.com (or account.live.com/consent/Manage for personal accounts).",
   },
   IMAP: {
@@ -73,7 +73,7 @@ const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; sco
   },
   OPEN_BANKING: {
     what: "Automatic bank transactions through an FCA-authorised Open Banking provider (e.g. TrueLayer, Plaid, GoCardless Bank Account Data).",
-    steps: ["Planned for Phase 5. CSV and statement import will come first.", "Read-only access only. This app will never initiate payments."],
+    steps: ["Not built yet: it needs an account with an FCA-authorised provider. Until then, import CSV statements on the Finances page.", "When added, it will be read-only. This app will never initiate payments."],
     env: [],
   },
 };
@@ -94,6 +94,8 @@ function EmailConnections({ provider, appConfigured }: { provider: "GOOGLE" | "M
   const connect = useMutation({ mutationFn: () => post<{ authUrl: string }>(`/businesses/${businessId || admin[0]?.id}/email/connect/${slug}`), onSuccess: (d) => go(d.authUrl) });
   const enableSend = useMutation({ mutationFn: (id: string) => post<{ authUrl: string }>(`/email/accounts/${id}/enable-send`), onSuccess: (d) => go(d.authUrl) });
   const sync = useMutation({ mutationFn: (id: string) => post(`/email/accounts/${id}/sync`), onSettled: refresh });
+  const enableCalendar = useMutation({ mutationFn: (id: string) => post<{ authUrl: string }>(`/email/accounts/${id}/enable-calendar`), onSuccess: (d) => go(d.authUrl) });
+  const disableCalendar = useMutation({ mutationFn: (id: string) => del(`/email/accounts/${id}/calendar`), onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ["calendar"] }); } });
   const disconnect = useMutation({ mutationFn: (id: string) => del<{ revocation: string }>(`/email/accounts/${id}`), onSuccess: () => { setConfirmDisconnect(null); refresh(); } });
   const mine = (accounts.data?.accounts ?? []).filter((a) => a.provider === provider);
 
@@ -106,11 +108,15 @@ function EmailConnections({ provider, appConfigured }: { provider: "GOOGLE" | "M
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 truncate font-medium"><BusinessDot color={a.business.brandColor} />{a.address}</p>
                 <p className="text-xs text-muted">{a.business.name} · {a.lastSyncAt ? `synced ${relative(a.lastSyncAt)}` : "not synced yet"}{a.syncError && <span className="text-danger"> · {a.syncError}</span>}</p>
+                {a.canReadCalendar && <p className="text-xs text-muted">Calendar (read-only) · {a.calendarSyncedAt ? `synced ${relative(a.calendarSyncedAt)}` : "not synced yet"}{a.calendarError && <span className="text-danger"> · {a.calendarError}</span>}</p>}
               </div>
               {a.integration.status === "NEEDS_REAUTH" ? <Badge tone="danger">Reconnect needed</Badge> : <Badge tone={a.canSend ? "success" : "neutral"}>{a.canSend ? "Read + approved send" : "Read-only"}</Badge>}
               <div className="flex flex-wrap gap-1">
                 {a.integration.status === "NEEDS_REAUTH" && <Button size="sm" icon={LogIn} loading={connect.isPending} onClick={() => { setBusinessId(a.businessId); post<{ authUrl: string }>(`/businesses/${a.businessId}/email/connect/${slug}`).then((d) => go(d.authUrl)); }}>Reconnect</Button>}
                 {!a.canSend && a.integration.status === "CONNECTED" && <Button size="sm" variant="secondary" icon={Send} loading={enableSend.isPending && enableSend.variables === a.id} onClick={() => enableSend.mutate(a.id)}>Enable sending</Button>}
+                {a.integration.status === "CONNECTED" && (a.canReadCalendar
+                  ? <Button size="sm" variant="ghost" icon={CalendarDays} loading={disableCalendar.isPending && disableCalendar.variables === a.id} onClick={() => disableCalendar.mutate(a.id)}>Stop calendar</Button>
+                  : <Button size="sm" variant="secondary" icon={CalendarDays} loading={enableCalendar.isPending && enableCalendar.variables === a.id} onClick={() => enableCalendar.mutate(a.id)}>Add calendar</Button>)}
                 <Button size="sm" variant="ghost" icon={RefreshCw} loading={sync.isPending && sync.variables === a.id} onClick={() => sync.mutate(a.id)}>Sync now</Button>
                 <Button size="sm" variant="ghost" icon={Unplug} onClick={() => setConfirmDisconnect(a)}>Disconnect</Button>
               </div>
@@ -118,7 +124,7 @@ function EmailConnections({ provider, appConfigured }: { provider: "GOOGLE" | "M
           ))}
         </ul>
       )}
-      <ErrorText error={connect.error ?? enableSend.error ?? sync.error} />
+      <ErrorText error={connect.error ?? enableSend.error ?? sync.error ?? enableCalendar.error ?? disableCalendar.error} />
       {!appConfigured ? (
         <Alert tone="neutral" title="Add your app credentials to connect">Follow the setup steps below, then restart the server. Nothing can connect until the credentials exist.</Alert>
       ) : admin.length === 0 ? (
@@ -218,7 +224,7 @@ export function IntegrationsPage() {
                 {connected ? <Badge tone="success">Connected</Badge>
                   : i.provider === "ANTHROPIC" ? (i.appConfigured ? <Badge tone="success">Key configured</Badge> : <Badge>Not configured</Badge>)
                   : i.connectFlowAvailable ? <Badge tone={i.appConfigured ? "accent" : "neutral"}>{i.appConfigured ? "Ready to connect" : "Needs app credentials"}</Badge>
-                  : <Badge>{i.appConfigured ? "Credentials added · connect flow in Phase " : "Not connected · Phase "}{i.phase}</Badge>}
+                  : <Badge>Not built yet</Badge>}
                 <ChevronDown className={cn("size-4 shrink-0 text-muted transition", isOpen && "rotate-180")} />
               </button>
               {isOpen && g && (

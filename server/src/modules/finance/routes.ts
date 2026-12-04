@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
-import { parse } from "../../lib/validate.js";
+import { parse, parsePatch } from "../../lib/validate.js";
 import { audit } from "../../lib/audit.js";
 import { HttpError, notFound } from "../../lib/errors.js";
 import { aiLimiter } from "../../middleware/rateLimit.js";
@@ -168,7 +168,7 @@ financeRouter.post("/businesses/:businessId/categories", requireBusinessRole("ME
 });
 
 financeRouter.patch("/businesses/:businessId/categories/:id", requireBusinessRole("MEMBER"), async (req, res) => {
-  const d = parse(CatInput.partial(), req.body);
+  const d = parsePatch(CatInput, req.body);
   const businessId = req.membership!.businessId;
   const c = await prisma.expenseCategory.findFirst({ where: { id: String(req.params.id), businessId } });
   if (!c) throw notFound("Category not found");

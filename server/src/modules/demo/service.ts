@@ -1,3 +1,4 @@
+import { purgeFiles } from "../documents/service.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { syncAccount } from "../email/sync.js";
@@ -132,6 +133,7 @@ export async function loadDemoData(userId: string) {
 
 export async function clearDemoData(userId: string) {
   const demo = await prisma.business.findMany({ where: { isDemo: true, memberships: { some: { userId, role: "OWNER" } } }, select: { id: true } });
+  await purgeFiles({ businessId: { in: demo.map((d) => d.id) } });
   await prisma.business.deleteMany({ where: { id: { in: demo.map((d) => d.id) } } });
   await prisma.notification.deleteMany({ where: { userId, title: { endsWith: "(Demo)" } } });
   return { removed: demo.length };

@@ -10,10 +10,11 @@ import { TasksPage } from "@/pages/Tasks";
 import { NotificationsPage } from "@/pages/Notifications";
 import { IntegrationsPage } from "@/pages/Integrations";
 import { SecurityPage } from "@/pages/Security";
-import { ComingSoonPage } from "@/pages/ComingSoon";
 import { EmailsPage } from "@/pages/Emails";
 import { AssistantPage } from "@/pages/Assistant";
 import { FinancesPage } from "@/pages/Finances";
+import { CalendarPage } from "@/pages/Calendar";
+import { DocumentsPage } from "@/pages/Documents";
 import { WhatsAppPage } from "@/pages/WhatsApp";
 import { OAuthCallbackPage } from "@/pages/OAuthCallback";
 
@@ -42,8 +43,8 @@ export function App() {
         <Route path="oauth/callback/:provider" element={<OAuthCallbackPage />} />
         <Route path="whatsapp" element={<WhatsAppPage />} />
         <Route path="finances" element={<FinancesPage />} />
-        <Route path="calendar" element={<ComingSoonPage section="calendar" />} />
-        <Route path="documents" element={<ComingSoonPage section="documents" />} />
+        <Route path="calendar" element={<CalendarPage />} />
+        <Route path="documents" element={<DocumentsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

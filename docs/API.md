@@ -1,4 +1,4 @@
-# API reference (Phases 1 to 5)
+# API reference (Phases 1 to 6)
 
 Base path: `/api`. JSON in and out. Errors are `{ "error": { "code", "message", "details?" } }`.
 
@@ -162,3 +162,35 @@ Records only: nothing here can pay, transfer or move money. Amounts are sent as 
 **Mapping** (for imports): `{ date, description, amount? | moneyOut? + moneyIn?, counterparty?, dateFormat: "DMY"|"MDY"|"YMD", invertAmount }`, column indexes from 0.
 
 **Unusual payments:** an expense of at least £100 that is 3x or more the median of at least 3 earlier payments in the same category or to the same payee in the previous 180 days.
+
+## Calendar (Phase 6)
+
+Local events plus read-only mirrors of connected Google and Outlook calendars. Calendar access is a separate, explicit consent per mailbox (`calendar.events.readonly` / `Calendars.Read`); nothing is ever written to the provider's calendar.
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/calendar/events?from=&to=&businessId=&important=1` | VIEWER | Events overlapping the range (up to 400 days), plus the connected calendars and their sync status |
+| POST | `/businesses/:businessId/calendar/events` | MEMBER | `title, startsAt, endsAt, allDay?, isImportant?, location?, description?`. All-day events use UTC midnight and an exclusive end |
+| PATCH | `/businesses/:businessId/calendar/events/:id` | MEMBER | Synced events accept only `isImportant` (400 `synced_event` otherwise) |
+| DELETE | `/businesses/:businessId/calendar/events/:id` | MEMBER | Local events only |
+| POST | `/email/accounts/:accountId/enable-calendar` | ADMIN | Returns the provider consent URL for read-only calendar access |
+| POST | `/email/accounts/:accountId/calendar/sync` | MEMBER | Syncs now (30 days back, 120 days ahead). Also runs in the background |
+| DELETE | `/email/accounts/:accountId/calendar` | ADMIN | Stops mirroring, deletes mirrored events and forgets the scope |
+
+Important events notify owners and admins once, the day before.
+
+## Documents (Phase 6)
+
+Files are encrypted with AES-256-GCM (key derived from `ENCRYPTION_KEY`) and stored under random names in `STORAGE_DIR`, never in a public folder. The type is detected from the content; HTML, SVG, scripts, executables and macro-enabled Office files are refused. 10 MB per file, 1 GB per business.
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/documents?businessId=&kind=&q=&trash=1` | VIEWER | Search covers title, file name, notes and the text of plain-text files |
+| POST | `/businesses/:businessId/documents?fileName=&kind=&title=` | MEMBER | Body is the raw file (`application/octet-stream`). 415 for refused types. Returns `duplicateOf` if the same file already exists |
+| GET | `/documents/:id` | VIEWER | Details and Claude's saved summary |
+| GET | `/documents/:id/download?inline=1` | VIEWER | Attachment by default; `inline=1` only for PDFs and images. Sent with `nosniff`, a sandboxing CSP and `no-store`. Audited |
+| PATCH | `/documents/:id` | MEMBER | `title, kind, notes` |
+| DELETE | `/documents/:id` | MEMBER | Moves to trash |
+| POST | `/documents/:id/restore` | MEMBER | |
+| DELETE | `/documents/:id/permanent` | ADMIN | Only from the trash. Deletes the stored file. Audited |
+| POST | `/documents/:id/analyse` | MEMBER | Claude summarises a PDF, image or text file (treated as untrusted, no tools): summary, parties, key dates, amounts, action items, risks, injection flag. Rate limited |

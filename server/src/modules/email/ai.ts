@@ -1,3 +1,4 @@
+import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { env } from "../../config/env.js";
@@ -71,7 +72,7 @@ async function logAi(userId: string, businessId: string, operation: string, thre
   });
 }
 
-export async function structured<T extends z.ZodType>(schema: T, system: string, user: string, effort: "low" | "medium") {
+export async function structured<T extends z.ZodType>(schema: T, system: string, user: string | Anthropic.Beta.BetaContentBlockParam[], effort: "low" | "medium") {
   const r = await getClaude().beta.messages.parse({
     model: env.ANTHROPIC_MODEL,
     max_tokens: 8000,

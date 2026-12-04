@@ -2,6 +2,7 @@ import { env } from "./config/env.js";
 import { createApp } from "./app.js";
 import { prisma } from "./lib/prisma.js";
 import { syncAllConnected } from "./modules/email/sync.js";
+import { sendEventReminders, syncAllCalendars } from "./modules/calendar/sync.js";
 
 const app = createApp();
 const server = app.listen(env.PORT, "127.0.0.1", () => {
@@ -12,7 +13,10 @@ const server = app.listen(env.PORT, "127.0.0.1", () => {
 // Background mailbox sync (read-only). A job queue replaces this when running more than one instance.
 if (env.EMAIL_SYNC_MINUTES > 0) {
   setInterval(() => void syncAllConnected(), env.EMAIL_SYNC_MINUTES * 60_000).unref();
+  setInterval(() => void syncAllCalendars(), Math.max(env.EMAIL_SYNC_MINUTES, 15) * 60_000).unref();
 }
+// Reminders for important calendar events in the next 24 hours.
+setInterval(() => void sendEventReminders().catch(() => undefined), 10 * 60_000).unref();
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../lib/prisma.js";
-import { parse } from "../../lib/validate.js";
+import { parse, parsePatch } from "../../lib/validate.js";
 import { notFound } from "../../lib/errors.js";
 import { audit } from "../../lib/audit.js";
 import { requireBusinessRole } from "../../middleware/businessAccess.js";
@@ -46,7 +46,7 @@ tasksRouter.post("/businesses/:businessId/tasks", requireBusinessRole("MEMBER"),
 });
 
 tasksRouter.patch("/businesses/:businessId/tasks/:taskId", requireBusinessRole("MEMBER"), async (req, res) => {
-  const data = parse(taskInput.partial(), req.body);
+  const data = parsePatch(taskInput, req.body);
   // Scope by businessId too, so a task id from another tenant can't be touched.
   const existing = await prisma.task.findFirst({ where: { id: String(req.params.taskId), businessId: req.membership!.businessId } });
   if (!existing) throw notFound("Task not found");
