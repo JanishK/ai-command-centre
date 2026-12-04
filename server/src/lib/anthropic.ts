@@ -7,7 +7,7 @@ let client: Anthropic | null = null;
 
 export function getClaude(): Anthropic {
   if (!env.ANTHROPIC_API_KEY && !client) {
-    throw new HttpError(503, "Claude isn't configured yet. Add ANTHROPIC_API_KEY to server/.env and restart the server. See Integrations for steps.", "ai_not_configured");
+    throw new HttpError(503, "Claude isn't configured yet. Add ANTHROPIC_API_KEY to the server's environment and redeploy. See Integrations for steps.", "ai_not_configured");
   }
   return (client ??= new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }));
 }

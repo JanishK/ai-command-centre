@@ -109,7 +109,7 @@ function ConversationView({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
       <div className="max-h-[55%] space-y-3 overflow-y-auto border-t border-border p-3">
         {ai.data?.configured === false ? (
-          <Alert tone="accent" icon={Sparkles} title="Connect Claude for summaries and suggested replies">Add ANTHROPIC_API_KEY to server/.env and restart. <Link to="/integrations" className="font-medium underline">Setup steps</Link></Alert>
+          <Alert tone="accent" icon={Sparkles} title="Connect Claude for summaries and suggested replies">Add ANTHROPIC_API_KEY to the server's settings and redeploy. <Link to="/integrations" className="font-medium underline">Setup steps</Link></Alert>
         ) : (
           <div className="space-y-2 rounded-xl border border-border bg-surface p-3 text-[13px]">
             <div className="flex flex-wrap items-center justify-between gap-2">

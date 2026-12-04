@@ -10,6 +10,11 @@ interface Integration { provider: string; label: string; phase: number; appConfi
 
 const ICON: Record<string, LucideIcon> = { ANTHROPIC: Bot, GOOGLE: Mail, MICROSOFT: Mail, IMAP: Server, WHATSAPP: MessageCircle, OPEN_BANKING: Landmark };
 
+// The app and API share one origin, so the address in the browser is the
+// APP_ORIGIN the server builds redirect URIs from.
+const ORIGIN = window.location.origin;
+const WEBHOOK = ORIGIN.startsWith("https://") ? `${ORIGIN}/api/whatsapp/webhook` : "https://<your public domain>/api/whatsapp/webhook";
+
 // Setup guides. These describe the real steps at each provider; nothing here
 // pretends a connection exists.
 const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; scopes?: string[]; note?: string }> = {
@@ -18,7 +23,7 @@ const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; sco
     steps: [
       "Sign in at console.anthropic.com (this is separate from a Claude.ai chat subscription, which does not give apps API access).",
       "Add billing, then go to API keys and create a key for this app.",
-      "Paste it into server/.env as ANTHROPIC_API_KEY and restart the server.",
+      `Add it to the server's settings (Environment in your Render service, or server/.env when running locally) as ANTHROPIC_API_KEY, then redeploy or restart.`,
       "Optional: set a monthly spend limit in the Console.",
     ],
     env: ["ANTHROPIC_API_KEY", "ANTHROPIC_MODEL (default claude-opus-5-5)"],
@@ -29,8 +34,8 @@ const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; sco
     steps: [
       "In Google Cloud Console, create a project and enable the Gmail API (and the Google Calendar API if you'll add calendars).",
       "Configure the OAuth consent screen (Internal for Workspace, or External with your own addresses as test users).",
-      "Create an OAuth client of type Web application with authorised redirect URI http://localhost:5173/oauth/callback/google.",
-      "Put the client ID and secret in server/.env and restart the server. A Connect button then appears here.",
+      `Create an OAuth client of type Web application with authorised redirect URI ${ORIGIN}/oauth/callback/google.`,
+      `Add the client ID and secret to the server's settings (Environment in your Render service, or server/.env when running locally), then redeploy or restart. A Connect button then appears here.`,
       "Gmail read scopes are 'restricted': a public app needs Google verification and a security assessment. For your own accounts, test-user mode works.",
     ],
     env: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
@@ -41,10 +46,10 @@ const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; sco
     what: "Read Outlook / Microsoft 365 mail via Microsoft Graph. Sending is a separate permission you grant per account.",
     steps: [
       "In the Microsoft Entra admin centre, open App registrations and create a new registration (choose which account types may sign in).",
-      "Add a Web redirect URI: http://localhost:5173/oauth/callback/microsoft.",
+      `Add a Web redirect URI: ${ORIGIN}/oauth/callback/microsoft.`,
       "Under Certificates & secrets, create a client secret.",
       "Under API permissions, add delegated User.Read, Mail.Read and offline_access (and Mail.ReadWrite, Mail.Send if you'll enable sending; Calendars.Read if you'll add the calendar).",
-      "Put the client ID, secret and tenant (or 'common') in server/.env and restart the server.",
+      `Add the client ID, secret and tenant (or 'common') to the server's settings (Environment in your Render service, or server/.env when running locally), then redeploy or restart.`,
     ],
     env: ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET", "MICROSOFT_TENANT_ID"],
     scopes: ["User.Read", "Mail.Read", "offline_access", "(only if you enable sending) Mail.ReadWrite, Mail.Send", "(only if you add the calendar) Calendars.Read"],
@@ -62,8 +67,8 @@ const GUIDES: Record<string, { what: string; steps: string[]; env: string[]; sco
       "In Meta for Developers, create an app of type Business and add the WhatsApp product.",
       "Under WhatsApp > API Setup, add a phone number that isn't used in the WhatsApp app and note its Phone Number ID.",
       "In Business Settings, create a System User, give it the app and WhatsApp account, and generate a permanent token with whatsapp_business_messaging and whatsapp_business_management.",
-      "Put the token, the App Secret (App settings > Basic) and a verify token you make up into server/.env, then restart.",
-      "Under WhatsApp > Configuration, set the webhook URL to https://<your public domain>/api/whatsapp/webhook with the same verify token, and subscribe to 'messages'. Meta needs public HTTPS; for local testing use a tunnel such as ngrok or Cloudflare Tunnel.",
+      `Add the token, the App Secret (App settings > Basic) and a verify token you make up to the server's settings (Environment in your Render service, or server/.env when running locally), then redeploy or restart.`,
+      `Under WhatsApp > Configuration, set the webhook URL to ${WEBHOOK} with the same verify token, and subscribe to 'messages'. Meta needs public HTTPS; for local testing use a tunnel such as ngrok or Cloudflare Tunnel.`,
       "Back here, enter the Phone Number ID for the business it belongs to. The app checks it with Meta before saving.",
       "Free-form replies are allowed only within 24 hours of the customer's last message. Messages outside that window need Meta-approved templates, which aren't supported yet.",
     ],
@@ -188,7 +193,7 @@ function WhatsAppConnections({ appConfigured, defaultId }: { appConfigured: bool
           </div>
         )}
       <ErrorText error={connect.error} />
-      <p className="text-xs text-muted">Webhook URL for Meta: <code className="rounded bg-surface px-1">https://&lt;your public domain&gt;/api/whatsapp/webhook</code></p>
+      <p className="text-xs text-muted">Webhook URL for Meta: <code className="rounded bg-surface px-1">{WEBHOOK}</code></p>
       <Modal open={!!confirm} onClose={() => setConfirm(null)} title="Disconnect this number?"
         footer={<><Button variant="secondary" onClick={() => setConfirm(null)}>Cancel</Button><Button variant="danger" loading={disconnect.isPending} onClick={() => confirm && disconnect.mutate(confirm.id)}>Disconnect</Button></>}>
         <div className="space-y-2 text-sm"><p>Messages to <strong>{confirm?.displayPhone}</strong> will stop arriving here, and its conversations and pending replies are deleted from this app. Nothing changes in your Meta account; remove the webhook there too if you're stopping for good.</p><ErrorText error={disconnect.error} /></div>
