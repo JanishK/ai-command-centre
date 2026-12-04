@@ -17,7 +17,7 @@
     "db:studio": "npm run db:studio -w server"
   },
   "devDependencies": {
-    "concurrently": "^9.2.5"
+    "concurrently": "^10.0.7"
   },
   "engines": {
     "node": ">=20"
