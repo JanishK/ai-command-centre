@@ -28,8 +28,25 @@ export async function createSession(req: Request, res: Response, userId: string,
       expiresAt: new Date(Date.now() + ttl),
     },
   });
-  setCookie(res, token, ttl);
+  if (isNativeClient(req)) res.setHeader(TOKEN_HEADER, token);
+  else setCookie(res, token, ttl);
   return session;
+}
+
+// The iOS app can't use a browser cookie, so it gets the same opaque session
+// token in a response header and sends it back as `Authorization: Bearer`.
+// Tokens are only handed out to requests that carry no Origin header: browsers
+// always send Origin on POST, so a script in a web page can't obtain a bearer
+// token and the web app keeps its httpOnly cookie. Bearer requests can't be
+// forged cross-site (nothing is attached automatically), and the CSRF header
+// check still applies to them.
+export const TOKEN_HEADER = "x-session-token";
+export function isNativeClient(req: Request) {
+  return req.get("x-client") === "command-centre-ios" && !req.get("origin");
+}
+function bearerToken(req: Request) {
+  const h = req.get("authorization");
+  return h?.startsWith("Bearer ") ? h.slice(7).trim() : undefined;
 }
 
 export function setCookie(res: Response, token: string, maxAgeMs: number) {
@@ -49,7 +66,9 @@ export function clearCookie(res: Response) {
 /** Loads the session if present. Never throws for missing/expired sessions. */
 export async function loadSession(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.cookies?.[SESSION_COOKIE];
+    const cookie = req.cookies?.[SESSION_COOKIE];
+    // Bearer is accepted only without an Origin header, i.e. not from a browser page.
+    const token = typeof cookie === "string" ? cookie : !req.get("origin") ? bearerToken(req) : undefined;
     if (typeof token !== "string" || token.length < 20) return next();
     const session = await prisma.session.findUnique({ where: { tokenHash: sha256(token) }, include: { user: true } });
     const now = Date.now();
