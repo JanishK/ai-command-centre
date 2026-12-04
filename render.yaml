@@ -1,0 +1,39 @@
+# Render Blueprint, free setup: one free web service (API + web app in one
+# container). The database is a free Neon Postgres you create separately, and
+# documents are stored encrypted in that database because free Render services
+# have no persistent disk. See docs/DEPLOY.md for the steps and the limits.
+services:
+  - type: web
+    name: command-centre
+    runtime: docker
+    plan: free               # sleeps after 15 minutes without visitors
+    region: frankfurt        # EU region (Render has no UK region)
+    healthCheckPath: /api/health
+    numInstances: 1
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # Neon connection string (Settings > Connection string, "pooled" off)
+      - key: APP_ORIGIN
+        sync: false          # https://command-centre-xxxx.onrender.com, or your own domain
+      - key: ENCRYPTION_KEY
+        sync: false          # 32 random bytes, base64. Keep a copy somewhere safe.
+      - key: STORAGE_DRIVER
+        value: database      # no disk on the free plan
+      - key: DOCUMENT_QUOTA_MB
+        value: "200"         # Neon's free database is 1 GB in total
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: MICROSOFT_CLIENT_ID
+        sync: false
+      - key: MICROSOFT_CLIENT_SECRET
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false

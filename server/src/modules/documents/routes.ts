@@ -1,3 +1,4 @@
+import { env } from "../../config/env.js";
 import express, { Router } from "express";
 import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
@@ -49,7 +50,7 @@ documentsRouter.post("/businesses/:businessId/documents", requireBusinessRole("M
     if (!type) throw new HttpError(415, "That file type isn't accepted. Upload a PDF, image (PNG, JPEG, WebP, GIF), Word, Excel or PowerPoint file, or a text/CSV file.", "unsupported_type");
     const businessId = req.membership!.businessId;
     const used = await prisma.document.aggregate({ where: { businessId }, _sum: { sizeBytes: true } });
-    if ((used._sum.sizeBytes ?? 0) + buf.length > BUSINESS_QUOTA_BYTES) throw new HttpError(413, "This business has used its 1 GB of document storage. Permanently delete some files first.", "quota_exceeded");
+    if ((used._sum.sizeBytes ?? 0) + buf.length > BUSINESS_QUOTA_BYTES) throw new HttpError(413, `This business has used its ${env.DOCUMENT_QUOTA_MB >= 1024 ? `${Math.round(env.DOCUMENT_QUOTA_MB / 1024)} GB` : `${env.DOCUMENT_QUOTA_MB} MB`} of document storage. Permanently delete some files first.`, "quota_exceeded");
     const hash = sha256(buf);
     const dup = await prisma.document.findFirst({ where: { businessId, sha256: hash, deletedAt: null }, select: { id: true, title: true } });
     const storageKey = await putObject(buf);

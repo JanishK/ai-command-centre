@@ -11,6 +11,8 @@ generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
   moduleFormat = "esm"
+  // Compiled output (dist) runs on plain Node, so generated imports must end in .js
+  importFileExtension = "js"
 }
 
 datasource db {
@@ -770,6 +772,14 @@ model Document {
   business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@index([businessId, kind])
+}
+
+// Encrypted document bytes when STORAGE_DRIVER=database (already AES-256-GCM
+// encrypted by the app, so this table never holds plaintext).
+model StoredObject {
+  key       String   @id
+  data      Bytes
+  createdAt DateTime @default(now())
 }
 
 // ─────────────────────────── Notifications & audit ───────────────────────────
