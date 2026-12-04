@@ -1,7 +1,7 @@
 # Production image: the API serves the built web app from one origin.
 # Build:  docker build -t command-centre .
 # Run:    see docs/DEPLOY.md (needs DATABASE_URL, ENCRYPTION_KEY, APP_ORIGIN and a persistent STORAGE_DIR)
-FROM node:22-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY server/package.json server/
@@ -14,7 +14,7 @@ RUN npm ci
 COPY . .
 RUN npm run build && npm prune --omit=dev
 
-FROM node:22-bookworm-slim
+FROM node:26-bookworm-slim
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4000 WEB_DIST=/app/web/dist STORAGE_DIR=/data/storage
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/* \
