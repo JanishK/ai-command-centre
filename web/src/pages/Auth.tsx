@@ -5,6 +5,7 @@ import { Check, Fingerprint, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { browserSupportsWebAuthn, startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import { post } from "@/lib/api";
 import { useMe } from "@/hooks/useAuth";
+import { Logo } from "@/components/Logo";
 import { Honeypot, Turnstile, useHumanCheckRequired } from "@/components/HumanCheck";
 import { Button, ErrorText, Field, Input, cn } from "@/components/ui";
 
@@ -14,7 +15,7 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
       <div className="flex flex-col justify-center px-4 py-12 sm:px-12">
         <div className="mx-auto w-full max-w-sm animate-in">
           <div className="mb-8 flex items-center gap-2.5">
-            <div className="grid size-8 place-items-center rounded-lg bg-accent text-accent-fg"><Check className="size-4" strokeWidth={3} /></div>
+            <Logo className="size-8" />
             <span className="font-semibold tracking-tight">Command Centre</span>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Logo } from "@/components/Logo";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu, Moon, Sun, X } from "lucide-react";
@@ -31,9 +32,7 @@ export function AppShell() {
   const sidebar = (isMobile: boolean) => (
     <div className="flex h-full flex-col">
       <div className={cn("flex h-14 items-center gap-2.5 px-4", collapsed && !isMobile && "justify-center px-0")}>
-        <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent text-accent-fg">
-          <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>
-        </div>
+        <Logo className="size-7" />
         {(!collapsed || isMobile) && <span className="truncate text-sm font-semibold tracking-tight">Command Centre</span>}
         {isMobile && <button onClick={() => setMobileOpen(false)} className="ml-auto rounded-md p-1.5 text-muted hover:bg-surface-2" aria-label="Close menu"><X className="size-4" /></button>}
       </div>
