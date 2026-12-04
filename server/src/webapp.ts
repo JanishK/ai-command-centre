@@ -1,0 +1,43 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import express, { type Express } from "express";
+import helmet from "helmet";
+
+/**
+ * Serves the built React app (web/dist) from the same origin as the API.
+ * - Hashed assets are cached for a year; index.html is never cached.
+ * - A strict CSP: only this origin's scripts, plus the one inline theme script
+ *   in index.html, allowed by its SHA-256 hash (computed from the built file).
+ * - Unknown non-API paths fall back to index.html for client-side routing.
+ */
+export function serveWebApp(app: Express, dir: string) {
+  const root = resolve(dir);
+  const indexHtml = readFileSync(join(root, "index.html"), "utf8");
+  const inlineHashes = [...indexHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
+    .map((m) => `'sha256-${createHash("sha256").update(m[1]!).digest("base64")}'`);
+
+  app.use(helmet.contentSecurityPolicy({
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", ...inlineHashes],
+      styleSrc: ["'self'", "'unsafe-inline'"], // React style attributes (charts, colours)
+      imgSrc: ["'self'", "data:", "blob:"],
+      fontSrc: ["'self'", "data:"],
+      connectSrc: ["'self'"],
+      frameSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'none'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"],
+      upgradeInsecureRequests: [],
+    },
+  }));
+  app.use("/assets", express.static(join(root, "assets"), { immutable: true, maxAge: "365d", index: false, fallthrough: false }));
+  app.use(express.static(root, { index: false, maxAge: "1h" }));
+  app.get(/^(?!\/api(\/|$)).*/, (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.type("html").send(indexHtml);
+  });
+}

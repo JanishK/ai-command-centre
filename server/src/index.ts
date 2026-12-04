@@ -5,8 +5,8 @@ import { syncAllConnected } from "./modules/email/sync.js";
 import { sendEventReminders, syncAllCalendars } from "./modules/calendar/sync.js";
 
 const app = createApp();
-const server = app.listen(env.PORT, "127.0.0.1", () => {
-  console.log(`API listening on http://127.0.0.1:${env.PORT} (${env.NODE_ENV})`);
+const server = app.listen(env.PORT, env.HOST, () => {
+  console.log(`API listening on http://${env.HOST}:${env.PORT} (${env.NODE_ENV})${env.WEB_DIST ? ", serving the web app" : ""}`);
   if (!env.ANTHROPIC_API_KEY) console.log("Claude is not configured (ANTHROPIC_API_KEY empty): AI briefing will show setup steps.");
 });
 

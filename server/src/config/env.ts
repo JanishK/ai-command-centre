@@ -5,6 +5,11 @@ import { z } from "zod";
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
+  // 127.0.0.1 for local development; 0.0.0.0 inside a container behind the host's HTTPS proxy.
+  HOST: z.string().min(1).default("127.0.0.1"),
+  // Folder with the built web app (web/dist). When set, the API also serves the
+  // site, so the browser sees one origin and cookies stay first-party.
+  WEB_DIST: z.string().optional().default(""),
   APP_ORIGIN: z.string().url().default("http://localhost:5173"),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
   ENCRYPTION_KEY: z
@@ -40,3 +45,9 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProd = env.NODE_ENV === "production";
+
+// Production must run on HTTPS: the session cookie is Secure and passkeys need it.
+if (isProd && !env.APP_ORIGIN.startsWith("https://")) {
+  console.error("Invalid environment configuration:\n  - APP_ORIGIN must be an https:// address in production");
+  process.exit(1);
+}
