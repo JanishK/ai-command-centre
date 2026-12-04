@@ -34,6 +34,14 @@ This is a review of the AI Business Command Centre as built, written at the end 
 - Passkeys (WebAuthn): added after TOTP, then usable instead of a code. Random challenge stored on the server session, single use, 5-minute expiry. The origin and relying-party ID are checked exactly, the credential must belong to the account signing in, and the signature counter is stored.
 - Sessions: random 256-bit token in an httpOnly, SameSite=Strict cookie (`__Host-` prefix in production), stored as a SHA-256 hash, rotated after 2FA, 30-minute idle and 12-hour absolute expiry, revoke one or all, password change signs out other devices.
 
+**Shorts Factory link (automation on the owner's computer)**
+- The computer always calls out; the server never connects to it, so nothing on the owner's computer is exposed.
+- Per-business sync token (`sfk_` + 256 random bits), shown once, stored only as a SHA-256 hash, replaceable and revocable by the owner; tokens of archived businesses are refused.
+- Bearer token only, no cookies, so the sync endpoint can't be driven by a browser (CSRF); its own rate limit (20/min) and body cap (256 KB).
+- Everything the computer sends is untrusted: a strict schema caps every field and list and drops unknown fields, and the web app renders it as plain text.
+- Only a fixed list of actions can be queued. Each one must name an item in the latest snapshot, approving publishing needs an owner or admin, viewers can't queue anything, and every action is audit-logged. Unclaimed actions expire after 24 hours, so nothing runs late.
+- The computer-side script also only runs that fixed list, redacts home-folder paths before sending, never sends files, and refuses to send the token over plain HTTP.
+
 **Bot protection**
 - A hidden honeypot field on sign-up and sign-in that people never see; anything in it is rejected.
 - Optional Cloudflare Turnstile check on sign-up and sign-in (`TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`), verified server-side with Cloudflare.

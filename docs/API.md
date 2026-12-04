@@ -77,6 +77,20 @@ The app doesn't send email, so an invitation is a one-time link the admin shares
 | PATCH | `/businesses/:businessId/members/:membershipId` | OWNER | `role`. Not your own, not another owner |
 | DELETE | `/businesses/:businessId/members/:membershipId` | VIEWER+ | Leave (not the only owner), or remove: admins remove members/viewers, owners remove anyone but owners. Access ends immediately |
 
+## Shorts Factory (YouTube automation on the owner's computer)
+
+The owner's computer always calls the server; the server never calls it. See `docs/SHORTS_FACTORY.md`.
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/businesses/:businessId/automation` | VIEWER | `{ link: null }` or the link (token hint, last sync, online, latest snapshot) and the last 20 actions |
+| POST | `/businesses/:businessId/automation/link` | OWNER | Creates or replaces the sync token. Returns `{ token, apiUrl }` once; only a SHA-256 hash is stored |
+| DELETE | `/businesses/:businessId/automation/link` | OWNER | Unlinks; the token stops working at once |
+| POST | `/businesses/:businessId/automation/commands` | MEMBER (approve_video: ADMIN) | `{ action, targetId?, note? }`. The target must be in the latest snapshot. Duplicates of an open action are returned, not queued again |
+
+### Sync (called by the Shorts Factory computer, not the web app)
+`POST /api/automation/sync` with `Authorization: Bearer sfk_...`, body `{ snapshot?, results?: [{ id, ok, message? }] }`. Returns `{ commands: [{ id, action, params }], pollSeconds }`. No cookies, so it sits before the CSRF guard; 20 requests a minute, 256 KB body, strict schema.
+
 ## Tasks
 
 | Method | Path | Role | Notes |
