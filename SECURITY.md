@@ -34,6 +34,11 @@ This is a review of the AI Business Command Centre as built, written at the end 
 - Passkeys (WebAuthn): added after TOTP, then usable instead of a code. Random challenge stored on the server session, single use, 5-minute expiry. The origin and relying-party ID are checked exactly, the credential must belong to the account signing in, and the signature counter is stored.
 - Sessions: random 256-bit token in an httpOnly, SameSite=Strict cookie (`__Host-` prefix in production), stored as a SHA-256 hash, rotated after 2FA, 30-minute idle and 12-hour absolute expiry, revoke one or all, password change signs out other devices.
 
+**Bot protection**
+- A hidden honeypot field on sign-up and sign-in that people never see; anything in it is rejected.
+- Optional Cloudflare Turnstile check on sign-up and sign-in (`TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`), verified server-side with Cloudflare.
+- New accounts limited to 5 per hour per IP, on top of the sign-in rate limits and account lockout.
+
 **Authorisation and tenancy**
 - `requireBusinessRole` resolves `:businessId` against the caller's memberships on every request; other records are loaded with their business and checked the same way. A business you're not in returns 404, so IDs can't be probed.
 - Removing a member ends their access at once, because membership is checked per request, not cached in the session.
@@ -71,13 +76,15 @@ This is a review of the AI Business Command Centre as built, written at the end 
 
 **Platform**
 - Helmet headers with a `default-src 'none'` API CSP and `frame-ancestors 'none'`; HSTS in production.
+- `Permissions-Policy` turns off camera, microphone, location, payment, USB and similar browser features; passkeys stay allowed on the app's own origin.
 - Request size limits (100 KB JSON by default, 3 MB for CSV import, 10 MB for uploads). Rate limits per IP on sign-in, 2FA, the API and AI calls.
 - Environment validated at boot; secrets are never sent to the browser; `.env` is git-ignored.
-- `npm audit`: 0 known vulnerabilities in production dependencies (4 December 2026).
+- `npm audit`: 0 known vulnerabilities (4 December 2026). GitHub Actions runs the audit, a secret scan, type checks, the full test suite and a build on every pull request and weekly; Dependabot opens weekly update pull requests.
+- Database access: the browser never talks to the database. There's no public or "anon" database key; only the server holds the connection string. Postgres row-level security isn't enabled; tenant isolation is enforced in the API on every query and covered by tests (see "Not done").
 
 ## Test evidence
 
-94 automated tests run against a real PostgreSQL test database (`cd server && npm test`). The security-relevant ones include:
+102 automated tests run against a real PostgreSQL test database (`cd server && npm test`). The security-relevant ones include:
 
 - CSRF header and Origin checks, cookie flags, generic login errors, lockout, the full 2FA lifecycle, recovery codes used once, session revocation.
 - Passkeys end to end with a software authenticator producing real ECDSA signatures: registration needs 2FA and the password, sign-in completes only from a pending session, and a replayed challenge, a wrong origin, another user's passkey and an expired challenge are all rejected.
@@ -89,6 +96,7 @@ This is a review of the AI Business Command Centre as built, written at the end 
 - Prompt-injection flags on email, WhatsApp and documents; untrusted content fenced; assistant tool scoping and step limit.
 - File type detection refusing SVG, HTML, executables and macros; encrypted storage on disk; safe download headers; files removed with their business and with a deleted account.
 - Notification preferences respected, with sign-in alerts unmutable. The data export includes assistant chats and excludes secrets.
+- No screen's API returns tokens, secrets or hashes; fields like ids, owners, roles and other businesses can't be set by sending extra data; honeypot and Turnstile bot checks; security headers.
 
 Browser checks (Playwright, desktop and iPhone-sized) cover every page, including adding a passkey and signing in with it using Chrome's virtual authenticator, and inviting a team member through to joining. No console errors; no horizontal scrolling at 390 px.
 
@@ -103,7 +111,7 @@ Browser checks (Playwright, desktop and iPhone-sized) cover every page, includin
 7. **TOTP replay protection:** a 6-digit code can be reused within its 30-second window. Passkeys don't have this problem.
 8. **Antivirus scanning** of uploaded files.
 9. **Monitoring and alerting:** centralised logs, alerts on lockouts, unusual sign-ins and AI blocks. Rate limits are in memory per process; a multi-instance deployment needs a shared store.
-10. **Dependency scanning in CI** (Dependabot or similar) once the code is on GitHub.
+10. **Signed commits and branch protection** on GitHub (require CI to pass before merging).
 11. **Not built:** IMAP mailboxes, Open Banking, push and email notifications.
 12. **Legal:** DPIA, record of processing, and data processing agreements with Anthropic, Google, Microsoft and Meta.
 

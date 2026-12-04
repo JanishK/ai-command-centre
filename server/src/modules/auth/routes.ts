@@ -9,7 +9,10 @@ import { decrypt, encrypt } from "../../lib/crypto.js";
 import { generateSecret, otpauthUrl, verifyTotp } from "../../lib/totp.js";
 import { audit } from "../../lib/audit.js";
 import { clearCookie, createSession, requireAuth, requirePendingMfa } from "../../middleware/session.js";
-import { authLimiter, mfaLimiter } from "../../middleware/rateLimit.js";
+import { authLimiter, mfaLimiter, registerLimiter } from "../../middleware/rateLimit.js";
+import { checkHuman } from "../../lib/botcheck.js";
+import { clientIp } from "../../lib/audit.js";
+import { env } from "../../config/env.js";
 import {
   consumeRecoveryCode, detectSuspicious, issueRecoveryCodes, logLogin, publicUser, recordFailedLogin,
 } from "./service.js";
@@ -20,7 +23,13 @@ const email = z.string().trim().toLowerCase().email().max(254);
 const code = z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code");
 
 // ── Register ───────────────────────────────────────────
-authRouter.post("/register", authLimiter, async (req, res) => {
+// Public settings the sign-in pages need (no secrets).
+authRouter.get("/config", (_req, res) => {
+  res.json({ turnstileSiteKey: env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY || null : null });
+});
+
+authRouter.post("/register", registerLimiter, authLimiter, async (req, res) => {
+  await checkHuman(req.body, clientIp(req));
   const body = parse(z.object({ name: z.string().trim().min(1).max(100), email, password: z.string() }), req.body);
   const problems = passwordProblems(body.password, body.email, body.name);
   if (problems.length) throw badRequest("Password doesn't meet the policy", problems.map((message) => ({ field: "password", message })));
@@ -37,6 +46,7 @@ authRouter.post("/register", authLimiter, async (req, res) => {
 
 // ── Login (step 1: password) ────────────────────────────
 authRouter.post("/login", authLimiter, async (req, res) => {
+  await checkHuman(req.body, clientIp(req));
   const body = parse(z.object({ email, password: z.string().min(1).max(128) }), req.body);
   const generic = unauthorized("Email or password is incorrect");
   const user = await prisma.user.findUnique({ where: { email: body.email } });

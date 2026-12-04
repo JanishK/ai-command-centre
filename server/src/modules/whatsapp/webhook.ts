@@ -14,7 +14,7 @@ import { ingestInbound, messageText } from "./ingest.js";
 export const whatsappWebhook = Router();
 
 whatsappWebhook.get("/", (req, res) => {
-  if (req.query["hub.mode"] === "subscribe" && verifyTokenMatches(req.query["hub.verify_token"]) && typeof req.query["hub.challenge"] === "string") {
+  if (req.query["hub.mode"] === "subscribe" && verifyTokenMatches(req.query["hub.verify_token"]) && typeof req.query["hub.challenge"] === "string" && /^[\w-]{1,128}$/.test(req.query["hub.challenge"])) {
     res.type("text/plain").send(req.query["hub.challenge"]);
     return;
   }
