@@ -82,3 +82,19 @@ body {
 .animate-in { animation: fade-up 220ms ease-out both; }
 @keyframes shimmer { 100% { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .animate-in { animation: none; } }
+
+/* 404 page: radar sweep, expanding ping, blinking blips, floating tag. */
+@keyframes nf-spin { to { transform: rotate(360deg); } }
+@keyframes nf-ping { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(2.5); opacity: 0; } }
+@keyframes nf-blip { 0%, 100% { opacity: 0.15; } 40%, 60% { opacity: 1; } }
+@keyframes nf-float { 0%, 100% { transform: translateY(0) rotate(6deg); } 50% { transform: translateY(-8px) rotate(-4deg); } }
+.nf-sweep { transform-origin: 100px 100px; animation: nf-spin 3.2s linear infinite; }
+.nf-ping { transform-origin: 100px 100px; animation: nf-ping 2.4s ease-out infinite; }
+.nf-blip { animation: nf-blip 3.2s ease-in-out infinite; }
+.nf-blip-late { animation-delay: 1.6s; }
+.nf-float { animation: nf-float 4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .nf-sweep, .nf-ping, .nf-blip, .nf-float { animation: none; }
+  .nf-ping { opacity: 0; }
+  .nf-blip { opacity: 1; }
+}

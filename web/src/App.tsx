@@ -18,6 +18,7 @@ import { DocumentsPage } from "@/pages/Documents";
 import { WhatsAppPage } from "@/pages/WhatsApp";
 import { OAuthCallbackPage } from "@/pages/OAuthCallback";
 import { InvitePage } from "@/pages/Invite";
+import { NotFoundPage } from "@/pages/NotFound";
 
 function Protected() {
   const { data, isLoading } = useMe();
@@ -47,7 +48,7 @@ export function App() {
         <Route path="finances" element={<FinancesPage />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="documents" element={<DocumentsPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );
