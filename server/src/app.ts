@@ -27,6 +27,7 @@ import { documentsRouter } from "./modules/documents/routes.js";
 import { whatsappRouter } from "./modules/whatsapp/routes.js";
 import { teamRouter } from "./modules/team/routes.js";
 import { whatsappWebhook } from "./modules/whatsapp/webhook.js";
+import { automationAgentRouter, automationRouter } from "./modules/automation/routes.js";
 
 import { serveWebApp } from "./webapp.js";
 
@@ -49,6 +50,8 @@ export function createApp() {
   app.use(cors({ origin: env.APP_ORIGIN, credentials: true }));
   // Meta's webhook needs the raw body for signature checks and has no session, so it sits before the JSON parser and CSRF guard.
   app.use("/api/whatsapp/webhook", rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: "draft-7", legacyHeaders: false }), whatsappWebhook);
+  // The Shorts Factory computer authenticates with a bearer sync token, never cookies, so it sits before the CSRF guard.
+  app.use("/api/automation", automationAgentRouter);
   // CSV statement imports carry the file as JSON text; only those routes get a larger limit.
   app.use(/^\/api\/businesses\/[^/]+\/imports/, express.json({ limit: "3mb" }));
   app.use(express.json({ limit: "100kb" }));
@@ -77,6 +80,7 @@ export function createApp() {
   app.use("/api", requireAuth, teamRouter);
   app.use("/api", requireAuth, emailRouter);
   app.use("/api", requireAuth, tasksRouter);
+  app.use("/api", requireAuth, automationRouter);
 
   app.use("/api", (_req, _res, next) => next(notFound("Unknown endpoint")));
   if (env.WEB_DIST) serveWebApp(app, env.WEB_DIST);
