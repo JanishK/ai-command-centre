@@ -25,7 +25,7 @@ function AiPanel({ thread }: { thread: EmailThreadDetail }) {
   const a = thread.aiAnalysis;
 
   if (status.data && !status.data.configured) {
-    return <Alert tone="accent" icon={Sparkles} title="Connect Claude for summaries and draft replies">Add ANTHROPIC_API_KEY to server/.env and restart the server. <Link to="/integrations" className="font-medium underline">Setup steps</Link></Alert>;
+    return <Alert tone="accent" icon={Sparkles} title="Connect Claude for summaries and draft replies">Add ANTHROPIC_API_KEY to the server's settings and redeploy. <Link to="/integrations" className="font-medium underline">Setup steps</Link></Alert>;
   }
 
   return (

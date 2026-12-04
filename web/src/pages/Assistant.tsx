@@ -128,7 +128,7 @@ export function AssistantPage() {
     <>
       <PageHeader title="AI Assistant" description="Ask questions about your businesses and get small jobs done. Anything outward-facing waits for your approval." />
       {status.data && !status.data.configured && (
-        <div className="mb-4"><Alert tone="accent" icon={Sparkles} title="Connect Claude to use the assistant">Add ANTHROPIC_API_KEY to server/.env and restart the server. <Link to="/integrations" className="font-medium underline">Setup steps</Link></Alert></div>
+        <div className="mb-4"><Alert tone="accent" icon={Sparkles} title="Connect Claude to use the assistant">Add ANTHROPIC_API_KEY to the server's settings and redeploy. <Link to="/integrations" className="font-medium underline">Setup steps</Link></Alert></div>
       )}
       {aiOff.length > 0 && <p className="mb-3 text-xs text-muted">AI access is off for {aiOff.map((b) => b.name).join(", ")}, so the assistant can't see {aiOff.length === 1 ? "it" : "them"}.</p>}
       <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">

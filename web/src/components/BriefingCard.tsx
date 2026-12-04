@@ -28,7 +28,7 @@ export function BriefingCard({ businessId }: { businessId: string }) {
       <div className="px-5 pb-5">
         {status.isLoading ? <Skeleton className="h-16 w-full" /> : notConfigured ? (
           <Alert tone="accent" title="Connect Claude to turn on briefings">
-            Add your Anthropic API key to <code className="rounded bg-surface px-1">server/.env</code> as <code className="rounded bg-surface px-1">ANTHROPIC_API_KEY</code> and restart the server. The key stays on the server and is never sent to your browser. <Link to="/integrations" className="font-medium underline">Setup steps</Link>
+            Add your Anthropic API key to the server's settings as <code className="rounded bg-surface px-1">ANTHROPIC_API_KEY</code> and redeploy. The key stays on the server and is never sent to your browser. <Link to="/integrations" className="font-medium underline">Setup steps</Link>
           </Alert>
         ) : gen.isPending ? (
           <div className="space-y-2"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-2/3" /></div>

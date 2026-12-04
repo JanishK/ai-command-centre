@@ -41,7 +41,7 @@ export const redirectUri = (p: OAuthProvider) => `${env.APP_ORIGIN}/oauth/callba
 export function appCredentials(p: OAuthProvider) {
   const id = p === "GOOGLE" ? env.GOOGLE_CLIENT_ID : env.MICROSOFT_CLIENT_ID;
   const secret = p === "GOOGLE" ? env.GOOGLE_CLIENT_SECRET : env.MICROSOFT_CLIENT_SECRET;
-  if (!id || !secret) throw new HttpError(409, `${p === "GOOGLE" ? "Google" : "Microsoft"} isn't set up on the server yet. Add its client ID and secret to server/.env (see Integrations).`, "provider_not_configured");
+  if (!id || !secret) throw new HttpError(409, `${p === "GOOGLE" ? "Google" : "Microsoft"} isn't set up on the server yet. Add its client ID and secret to the server's environment (see Integrations).`, "provider_not_configured");
   return { id, secret };
 }
 

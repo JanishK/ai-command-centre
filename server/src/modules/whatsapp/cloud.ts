@@ -11,7 +11,7 @@ const graph = (path: string) => `https://graph.facebook.com/${env.WHATSAPP_GRAPH
 export const cloudConfigured = () => !!(env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_APP_SECRET && env.WHATSAPP_VERIFY_TOKEN);
 
 function token() {
-  if (!env.WHATSAPP_ACCESS_TOKEN) throw new HttpError(409, "WhatsApp isn't configured on the server. Add the WHATSAPP_* settings to server/.env; see Integrations for steps.", "provider_not_configured");
+  if (!env.WHATSAPP_ACCESS_TOKEN) throw new HttpError(409, "WhatsApp isn't configured on the server. Add the WHATSAPP_* settings to the server's environment; see Integrations for steps.", "provider_not_configured");
   return env.WHATSAPP_ACCESS_TOKEN;
 }
 
