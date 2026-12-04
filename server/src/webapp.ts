@@ -25,7 +25,9 @@ export function serveWebApp(app: Express, dir: string) {
     directives: {
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'", ...inlineHashes, ...turnstile],
-      styleSrc: ["'self'", "'unsafe-inline'"], // React style attributes (charts, colours)
+      // No 'unsafe-inline': React sets style props through the DOM (CSSOM), which CSP
+      // doesn't restrict, and the app has no inline <style> or style="" markup.
+      styleSrc: ["'self'", ...turnstile],
       imgSrc: ["'self'", "data:", "blob:"],
       fontSrc: ["'self'", "data:"],
       connectSrc: ["'self'"],

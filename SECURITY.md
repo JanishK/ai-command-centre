@@ -75,7 +75,8 @@ This is a review of the AI Business Command Centre as built, written at the end 
 - Append-only audit log for sign-ins, 2FA, passkeys, team changes, business changes, approvals, sends and downloads.
 
 **Platform**
-- Helmet headers with a `default-src 'none'` API CSP and `frame-ancestors 'none'`; HSTS in production.
+- Helmet headers with a `default-src 'none'` API CSP and `frame-ancestors 'none'`; HSTS in production. The web app has its own CSP: scripts and styles from its own origin only, with no `unsafe-inline` or `unsafe-eval` (the one inline theme script is allowed by its hash).
+- Errors: unknown errors return a generic message with no stack trace; client errors from Express (missing file, body too large) keep their 4xx status.
 - `Permissions-Policy` turns off camera, microphone, location, payment, USB and similar browser features; passkeys stay allowed on the app's own origin.
 - Request size limits (100 KB JSON by default, 3 MB for CSV import, 10 MB for uploads). Rate limits per IP on sign-in, 2FA, the API and AI calls.
 - Environment validated at boot; secrets are never sent to the browser; `.env` is git-ignored.
@@ -84,7 +85,7 @@ This is a review of the AI Business Command Centre as built, written at the end 
 
 ## Test evidence
 
-102 automated tests run against a real PostgreSQL test database (`cd server && npm test`). The security-relevant ones include:
+103 automated tests run against a real PostgreSQL test database (`cd server && npm test`). The security-relevant ones include:
 
 - CSRF header and Origin checks, cookie flags, generic login errors, lockout, the full 2FA lifecycle, recovery codes used once, session revocation.
 - Passkeys end to end with a software authenticator producing real ECDSA signatures: registration needs 2FA and the password, sign-in completes only from a pending session, and a replayed challenge, a wrong origin, another user's passkey and an expired challenge are all rejected.
@@ -98,12 +99,14 @@ This is a review of the AI Business Command Centre as built, written at the end 
 - Notification preferences respected, with sign-in alerts unmutable. The data export includes assistant chats and excludes secrets.
 - No screen's API returns tokens, secrets or hashes; fields like ids, owners, roles and other businesses can't be set by sending extra data; honeypot and Turnstile bot checks; security headers.
 
+An OWASP ZAP scan of the live site (4 December 2026) raised one medium alert, `style-src 'unsafe-inline'`, now removed, and three informational alerts that need no change (licence comments in the JavaScript bundle, a "modern web app" notice, and `no-store` on the HTML page).
+
 Browser checks (Playwright, desktop and iPhone-sized) cover every page, including adding a passkey and signing in with it using Chrome's virtual authenticator, and inviting a team member through to joining. No console errors; no horizontal scrolling at 390 px.
 
 ## Not done (needed before real use)
 
 1. **Independent penetration test** and a code review by someone who didn't build it.
-2. **Hosting hardening:** HTTPS termination, HSTS at the edge, a web application firewall, and a production CSP for the web app.
+2. **Hosting hardening:** a web application firewall and edge rate limiting. (HTTPS, HSTS and the web app CSP are in place on Render.)
 3. **Key management:** move `ENCRYPTION_KEY` to a KMS or secrets manager with rotation. Today it's an environment variable.
 4. **Postgres row-level security** as a second layer under the application's tenant checks.
 5. **Backups** with a tested restore, and a retention policy actually enforced.
