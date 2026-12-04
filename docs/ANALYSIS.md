@@ -94,7 +94,7 @@ The full schema is in `server/prisma/schema.prisma` (31 models including `OAuthS
 - **Integrations:** `Integration` (provider, status, granted scopes), `OAuthCredential` (encrypted tokens, key version)
 - **Communication:** `EmailAccount`, `EmailThread`, `WhatsAppConversation` (consent, last inbound for the 24h window), `Message` (shared by email and WhatsApp)
 - **AI & approvals:** `AiResponse`, `PendingApproval` (action enum, structured payload, edited payload, decider, execution result), `AiActivityLog`
-- **Finance:** `Customer`, `ExpenseCategory`, `Transaction` (minor units, source, flags), `Invoice` (receivable/payable, status)
+- **Finance:** `Customer`, `ExpenseCategory`, `Transaction` (minor units, source, flags, import fingerprint), `ImportBatch` (for undo), `Invoice` (receivable/payable, status)
 - **Operations:** `Task`, `CalendarEvent`, `Document` (private storage key, hash, extracted text)
 - **Notifications & audit:** `Notification`, `NotificationPreference`, `AuditLog`
 
@@ -157,7 +157,7 @@ The Integrations page in the app shows these steps per provider and only ever re
 - AI assistant chat over your own data, with task creation and approval-gated reply drafts
 
 **Built in later phases without third-party approval:**
-- CSV and bank statement import, expense categories, financial reports and filters (Phase 5)
+- CSV and bank statement import, expense categories, financial reports and filters (**done in Phase 5**; Open Banking feeds still need a provider account)
 - Documents library with private storage (Phase 6, needs a bucket)
 
 **Needs third-party setup or approval:**

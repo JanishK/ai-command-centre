@@ -112,7 +112,7 @@ export function OverviewPage() {
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
-                <EmptyState icon={Wallet} title="No financial records yet">Transaction import and bank feeds arrive in the Finances phase. Until then this chart stays empty rather than showing made-up numbers.</EmptyState>
+                <EmptyState icon={Wallet} title="No financial records yet">Import a bank statement or add transactions on the Finances page. This chart stays empty rather than showing made-up numbers.</EmptyState>
               )}
             </div>
           </Card>

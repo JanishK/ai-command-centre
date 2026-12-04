@@ -11,7 +11,7 @@ export const NAV: NavItem[] = [
   { to: "/assistant", label: "AI Assistant", icon: Bot },
   { to: "/emails", label: "Emails", icon: Mail },
   { to: "/whatsapp", label: "WhatsApp", icon: MessageCircle },
-  { to: "/finances", label: "Finances", icon: Wallet, phase: 5 },
+  { to: "/finances", label: "Finances", icon: Wallet },
   { to: "/businesses", label: "Businesses", icon: Building2 },
   { to: "/tasks", label: "Tasks", icon: CheckSquare },
   { to: "/calendar", label: "Calendar", icon: CalendarDays, phase: 6 },

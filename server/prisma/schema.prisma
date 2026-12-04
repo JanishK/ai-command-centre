@@ -164,6 +164,7 @@ model Business {
   expenseCategories ExpenseCategory[]
   aiConversations AiConversation[]
   whatsAppNumbers WhatsAppNumber[]
+  importBatches   ImportBatch[]
 }
 
 model Membership {
@@ -571,11 +572,35 @@ model Transaction {
   flagged     Boolean           @default(false)
   flagReason  String?
   receiptDocumentId String?
+  // Fingerprint of an imported statement row, so re-importing the same file adds nothing.
+  importHash  String?
+  importBatchId String?
+  createdById String?
   createdAt   DateTime          @default(now())
   business    Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
   category    ExpenseCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  importBatch ImportBatch?      @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
 
+  @@unique([businessId, importHash])
   @@index([businessId, occurredAt])
+  @@index([businessId, categoryId])
+}
+
+// One CSV statement import. Undo deletes exactly the rows it created.
+model ImportBatch {
+  id            String    @id @default(cuid())
+  businessId    String
+  fileName      String
+  rowCount      Int
+  importedCount Int
+  duplicateCount Int
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  undoneAt      DateTime?
+  business      Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  transactions  Transaction[]
+
+  @@index([businessId, createdAt])
 }
 
 enum InvoiceDirection {
@@ -605,6 +630,7 @@ model Invoice {
   paidAt      DateTime?
   status      InvoiceStatus    @default(SENT)
   documentId  String?
+  notes       String?
   createdAt   DateTime         @default(now())
   business    Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
   customer    Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)

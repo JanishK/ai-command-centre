@@ -20,6 +20,7 @@ import { aiRouter } from "./modules/ai/routes.js";
 import { emailRouter } from "./modules/email/routes.js";
 import { approvalsRouter } from "./modules/approvals/routes.js";
 import { assistantRouter } from "./modules/assistant/routes.js";
+import { financeRouter } from "./modules/finance/routes.js";
 import { whatsappRouter } from "./modules/whatsapp/routes.js";
 import { whatsappWebhook } from "./modules/whatsapp/webhook.js";
 
@@ -34,6 +35,8 @@ export function createApp() {
   app.use(cors({ origin: env.APP_ORIGIN, credentials: true }));
   // Meta's webhook needs the raw body for signature checks and has no session, so it sits before the JSON parser and CSRF guard.
   app.use("/api/whatsapp/webhook", rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: "draft-7", legacyHeaders: false }), whatsappWebhook);
+  // CSV statement imports carry the file as JSON text; only those routes get a larger limit.
+  app.use(/^\/api\/businesses\/[^/]+\/imports/, express.json({ limit: "3mb" }));
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
   app.use("/api", apiLimiter, csrfGuard, loadSession);
@@ -52,6 +55,7 @@ export function createApp() {
   app.use("/api/ai", requireAuth, aiRouter);
   app.use("/api/approvals", requireAuth, approvalsRouter);
   app.use("/api/assistant", requireAuth, assistantRouter);
+  app.use("/api", requireAuth, financeRouter);
   app.use("/api", requireAuth, whatsappRouter);
   app.use("/api", requireAuth, emailRouter);
   app.use("/api", requireAuth, tasksRouter);

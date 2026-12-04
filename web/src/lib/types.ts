@@ -62,3 +62,34 @@ export interface Approval {
   thread?: { id: string; subject: string; emailAccount: { address: string; provider: EmailProvider; canSend: boolean } } | null;
   aiResponse?: { model: string; createdAt: string } | null;
 }
+
+// ── Finances (Phase 5) ──
+type BizRef = { name: string; brandColor: string; isDemo: boolean };
+export interface Transaction {
+  id: string; type: "INCOME" | "EXPENSE"; amountMinor: number; currency: string; description: string; counterparty: string | null; occurredAt: string;
+  source: "MANUAL" | "CSV_IMPORT" | "BANK_FEED" | "DEMO"; notes: string | null; flagged: boolean; flagReason: string | null; categoryId: string | null;
+  importBatchId: string | null; businessId: string; createdAt: string; category: { id: string; name: string } | null; business: BizRef;
+}
+export interface Category { id: string; name: string; taxDeductible: boolean; _count: { transactions: number } }
+export interface Invoice {
+  id: string; direction: "RECEIVABLE" | "PAYABLE"; number: string; counterparty: string; amountMinor: number; currency: string; issuedAt: string; dueAt: string;
+  paidAt: string | null; status: "DRAFT" | "SENT" | "PAID" | "OVERDUE" | "VOID"; notes: string | null; businessId: string; createdAt: string; business: BizRef;
+}
+export interface ImportBatch { id: string; fileName: string; rowCount: number; importedCount: number; duplicateCount: number; createdAt: string; undoneAt: string | null }
+export interface ImportMapping { date?: number; description?: number; amount?: number; moneyOut?: number; moneyIn?: number; counterparty?: number; dateFormat: "DMY" | "MDY" | "YMD"; invertAmount: boolean }
+export interface ImportPreview {
+  header: string[]; mapping: ImportMapping; needsMapping: boolean; sampleRows: string[][];
+  stats: { rows: number; valid: number; errors: number; duplicates: number; newRows: number; moneyIn: number; moneyOut: number };
+  preview: { line: number; occurredAt: string | null; description: string; counterparty: string | null; amountMinor: number | null; error: string | null; duplicate: boolean }[];
+  errors: { line: number; error: string }[];
+}
+type CurTotal = { currency: string; total: number; count: number; status: string };
+export interface FinanceReport {
+  range: { from: string; to: string };
+  totals: { currency: string; income: number; expense: number; net: number; count: number }[];
+  monthly: { month: string; currency: string; income: number; expense: number; net: number }[];
+  byCategory: { categoryId: string | null; name: string; taxDeductible: boolean; currency: string; total: number; count: number }[];
+  topPayees: { counterparty: string; currency: string; total: number; count: number }[];
+  uncategorisedCount: number; mixedCurrencies: boolean; flaggedCount: number; receivable: CurTotal[]; payable: CurTotal[]; businessCount: number;
+}
+export interface CategorySuggestion { transactionId: string; description: string; amountMinor: number; currency: string; categoryId: string; categoryName: string; confidence: "high" | "medium" | "low" }

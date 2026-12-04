@@ -1,4 +1,4 @@
-# API reference (Phases 1 to 4)
+# API reference (Phases 1 to 5)
 
 Base path: `/api`. JSON in and out. Errors are `{ "error": { "code", "message", "details?" } }`.
 
@@ -133,3 +133,32 @@ Uses Meta's official WhatsApp Cloud API only. Free-form replies are only possibl
 |---|---|---|
 | GET | `/whatsapp/webhook` | Verification handshake: echoes `hub.challenge` only when `hub.verify_token` equals `WHATSAPP_VERIFY_TOKEN` (constant-time compare), else 403 |
 | POST | `/whatsapp/webhook` | Requires a valid `X-Hub-Signature-256` HMAC of the raw body with `WHATSAPP_APP_SECRET`, else 401 and nothing is stored. Routed by `phone_number_id` to a connected number; unknown numbers and events older than 7 days are ignored; Meta retries are de-duplicated by message ID. No session or CSRF header (Meta can't send them); rate limited to 600/min |
+
+## Finances (Phase 5)
+
+Records only: nothing here can pay, transfer or move money. Amounts are sent as decimal numbers (`"12.50"`) and stored as integer minor units (pence). Lists cover all your businesses unless `businessId` is given.
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/finance/transactions?businessId=&type=INCOME\|EXPENSE&categoryId=<id>\|none&from=&to=&q=&flagged=1&source=&page=` | VIEWER | 50 per page, newest first, with `total` and per-currency `sums` |
+| GET | `/finance/transactions/export?…same filters` | VIEWER | CSV download (formula-injection safe). Audited |
+| POST | `/businesses/:businessId/transactions` | MEMBER | `type, amount, description, counterparty?, occurredAt, categoryId?, notes?`. Checked for unusual size |
+| PATCH | `/businesses/:businessId/transactions/:id` | MEMBER | Any field; `flagged: false` clears a flag. Imported and demo rows keep their date, amount and direction (400 `imported_locked`) |
+| DELETE | `/businesses/:businessId/transactions/:id` | MEMBER | Audited with the deleted values |
+| POST | `/businesses/:businessId/transactions/categorise` | MEMBER | `assignments: [{ id, categoryId \| null }]` (up to 500) |
+| POST | `/businesses/:businessId/transactions/suggest-categories` | MEMBER | Claude suggests categories from the business's own list for up to 60 uncategorised expenses. Changes nothing. Rate limited |
+| GET/POST | `/businesses/:businessId/categories` | VIEWER / MEMBER | `name, taxDeductible`. Names unique per business (case-insensitive) |
+| PATCH/DELETE | `/businesses/:businessId/categories/:id` | MEMBER | Deleting leaves its transactions uncategorised |
+| POST | `/businesses/:businessId/imports/preview` | MEMBER | `fileName, csv, mapping?`. Parses the CSV (up to 2 MB, 5,000 rows), guesses the column mapping, and returns stats, the first 50 rows, unreadable rows and duplicates. Writes nothing |
+| POST | `/businesses/:businessId/imports` | MEMBER | `fileName, csv, mapping, categoryId?`. Imports new rows only; each row is fingerprinted so re-importing the same statement adds nothing. Flags unusual payments |
+| GET | `/businesses/:businessId/imports` | VIEWER | Import history |
+| DELETE | `/businesses/:businessId/imports/:id` | ADMIN | Undo: deletes exactly the rows that import created |
+| GET | `/finance/invoices?businessId=&direction=RECEIVABLE\|PAYABLE&status=open\|overdue\|paid\|draft\|void\|all&q=` | VIEWER | Unpaid invoices past their due date become `OVERDUE` (owners and admins are notified once) |
+| POST | `/businesses/:businessId/invoices` | MEMBER | `direction, number, counterparty, amount, issuedAt, dueAt, status?, notes?`. 409 on a duplicate number |
+| PATCH | `/businesses/:businessId/invoices/:id` | MEMBER | Edit fields or set `status` (`PAID` with `paidAt?` and `recordTransaction?`, `SENT`, `VOID`). Records only; nothing is paid |
+| DELETE | `/businesses/:businessId/invoices/:id` | ADMIN | Audited |
+| GET | `/finance/report?businessId=&from=&to=` | VIEWER | Per-currency totals, monthly income and spending, spending by category, top payees, uncategorised and flagged counts, outstanding invoices. Up to 3 years. Defaults to the last 6 months |
+
+**Mapping** (for imports): `{ date, description, amount? | moneyOut? + moneyIn?, counterparty?, dateFormat: "DMY"|"MDY"|"YMD", invertAmount }`, column indexes from 0.
+
+**Unusual payments:** an expense of at least £100 that is 3x or more the median of at least 3 earlier payments in the same category or to the same payee in the previous 180 days.
