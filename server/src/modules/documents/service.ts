@@ -1,9 +1,10 @@
+import { env } from "../../config/env.js";
 import { createHash } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { deleteObject } from "../../lib/storage.js";
 
 export const MAX_BYTES = 10 * 1024 * 1024;
-export const BUSINESS_QUOTA_BYTES = 1024 * 1024 * 1024;
+export const BUSINESS_QUOTA_BYTES = env.DOCUMENT_QUOTA_MB * 1024 * 1024;
 
 export interface Detected { mime: string; ext: string; text?: string }
 

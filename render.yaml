@@ -1,26 +1,26 @@
-# Render Blueprint: one web service (API + web app in one container), a managed
-# PostgreSQL database and a persistent disk for encrypted documents.
-# New > Blueprint in the Render dashboard, pick this repository, then fill in
-# the values marked "sync: false" when asked. See docs/DEPLOY.md.
+# Render Blueprint, free setup: one free web service (API + web app in one
+# container). The database is a free Neon Postgres you create separately, and
+# documents are stored encrypted in that database because free Render services
+# have no persistent disk. See docs/DEPLOY.md for the steps and the limits.
 services:
   - type: web
     name: command-centre
     runtime: docker
-    plan: starter            # persistent disks need a paid instance
-    region: frankfurt        # EU region (no UK region on Render)
+    plan: free               # sleeps after 15 minutes without visitors
+    region: frankfurt        # EU region (Render has no UK region)
     healthCheckPath: /api/health
-    numInstances: 1          # rate limits and background jobs are in-process
-    disk:
-      name: documents
-      mountPath: /data
-      sizeGB: 5
+    numInstances: 1
     envVars:
       - key: DATABASE_URL
-        fromDatabase: { name: command-centre-db, property: connectionString }
+        sync: false          # Neon connection string (Settings > Connection string, "pooled" off)
       - key: APP_ORIGIN
-        sync: false          # e.g. https://app.yourdomain.co.uk (no trailing slash)
+        sync: false          # https://command-centre-xxxx.onrender.com, or your own domain
       - key: ENCRYPTION_KEY
         sync: false          # 32 random bytes, base64. Keep a copy somewhere safe.
+      - key: STORAGE_DRIVER
+        value: database      # no disk on the free plan
+      - key: DOCUMENT_QUOTA_MB
+        value: "200"         # Neon's free database is 1 GB in total
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: GOOGLE_CLIENT_ID
@@ -37,10 +37,3 @@ services:
         sync: false
       - key: WHATSAPP_ACCESS_TOKEN
         sync: false
-
-databases:
-  - name: command-centre-db
-    plan: basic-256mb
-    region: frankfurt
-    postgresMajorVersion: "16"
-    ipAllowList: []          # reachable only from Render services, not the internet

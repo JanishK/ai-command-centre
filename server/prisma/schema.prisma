@@ -774,6 +774,14 @@ model Document {
   @@index([businessId, kind])
 }
 
+// Encrypted document bytes when STORAGE_DRIVER=database (already AES-256-GCM
+// encrypted by the app, so this table never holds plaintext).
+model StoredObject {
+  key       String   @id
+  data      Bytes
+  createdAt DateTime @default(now())
+}
+
 // ─────────────────────────── Notifications & audit ───────────────────────────
 
 enum NotificationType {

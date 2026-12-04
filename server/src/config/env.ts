@@ -33,6 +33,10 @@ const schema = z.object({
   WHATSAPP_VERIFY_TOKEN: z.string().optional().default(""),
   // Private folder for uploaded documents (encrypted at rest). Never served as static files.
   STORAGE_DIR: z.string().min(1).optional().default("./storage"),
+  // "disk" (STORAGE_DIR on a persistent volume) or "database" (encrypted bytes in Postgres, for hosts with no persistent disk).
+  STORAGE_DRIVER: z.enum(["disk", "database"]).optional().default("disk"),
+  // Document storage allowance per business, in MB. Keep it well under the database size on small plans.
+  DOCUMENT_QUOTA_MB: z.coerce.number().int().min(10).max(1024 * 100).default(1024),
   WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).optional().default("v23.0"),
 });
 
