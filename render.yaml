@@ -21,6 +21,10 @@ services:
         value: database      # no disk on the free plan
       - key: DOCUMENT_QUOTA_MB
         value: "200"         # Neon's free database is 1 GB in total
+      - key: TURNSTILE_SITE_KEY
+        sync: false          # optional bot check (Cloudflare Turnstile, free)
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: GOOGLE_CLIENT_ID

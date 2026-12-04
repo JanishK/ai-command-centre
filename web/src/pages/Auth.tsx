@@ -5,6 +5,7 @@ import { Check, Fingerprint, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { browserSupportsWebAuthn, startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import { post } from "@/lib/api";
 import { useMe } from "@/hooks/useAuth";
+import { Honeypot, Turnstile, useHumanCheckRequired } from "@/components/HumanCheck";
 import { Button, ErrorText, Field, Input, cn } from "@/components/ui";
 
 function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
@@ -54,13 +55,15 @@ export function LoginPage() {
   const [hasPasskey, setHasPasskey] = useState(!!data?.passkeyAvailable);
   const [useRecovery, setUseRecovery] = useState(false);
   const [form, setForm] = useState({ email: "", password: "", code: "", recoveryCode: "" });
+  const [human, setHuman] = useState({ website: "", turnstileToken: "" });
+  const needsCheck = useHumanCheckRequired();
 
   const done = async () => {
     await qc.invalidateQueries({ queryKey: ["me"] });
     navigate(pendingInvite() ? "/invite" : "/", { replace: true });
   };
   const login = useMutation({
-    mutationFn: () => post<{ mfaRequired?: boolean; passkeyAvailable?: boolean }>("/auth/login", { email: form.email, password: form.password }),
+    mutationFn: () => post<{ mfaRequired?: boolean; passkeyAvailable?: boolean }>("/auth/login", { email: form.email, password: form.password, ...human }),
     onSuccess: (r) => { if (r.mfaRequired) { setHasPasskey(!!r.passkeyAvailable); setStep("mfa"); } else done(); },
   });
   const verify = useMutation({
@@ -96,6 +99,8 @@ export function LoginPage() {
           <>
             <Field label="Email"><Input type="email" autoComplete="username" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoFocus /></Field>
             <Field label="Password"><Input type="password" autoComplete="current-password" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+            <Honeypot value={human.website} onChange={(website) => setHuman((h) => ({ ...h, website }))} />
+            <Turnstile onToken={(turnstileToken) => setHuman((h) => ({ ...h, turnstileToken }))} resetKey={login.failureCount} />
           </>
         ) : useRecovery ? (
           <Field label="Recovery code"><Input autoComplete="one-time-code" placeholder="XXXXX-XXXXX" required value={form.recoveryCode} onChange={(e) => setForm({ ...form, recoveryCode: e.target.value })} autoFocus /></Field>
@@ -105,7 +110,7 @@ export function LoginPage() {
           </Field>
         )}
         <ErrorText error={login.error ?? verify.error ?? passkeyError(passkey.error)} />
-        <Button type="submit" className="w-full" loading={login.isPending || verify.isPending}>{step === "password" ? "Sign in" : "Verify"}</Button>
+        <Button type="submit" className="w-full" disabled={step === "password" && needsCheck && !human.turnstileToken} loading={login.isPending || verify.isPending}>{step === "password" ? "Sign in" : "Verify"}</Button>
         {step === "mfa" && hasPasskey && browserSupportsWebAuthn() && (
           <Button type="button" variant="secondary" icon={Fingerprint} className="w-full" loading={passkey.isPending} onClick={() => passkey.mutate()}>Use a passkey instead</Button>
         )}
@@ -123,9 +128,11 @@ export function RegisterPage() {
   const { data } = useMe();
   const qc = useQueryClient();
   const [form, setForm] = useState({ name: "", email: "", password: "" });
+  const [human, setHuman] = useState({ website: "", turnstileToken: "" });
+  const needsCheck = useHumanCheckRequired();
   const [registered, setRegistered] = useState(false);
   const register = useMutation({
-    mutationFn: () => post("/auth/register", form),
+    mutationFn: () => post("/auth/register", { ...form, ...human }),
     onSuccess: async () => {
       setRegistered(true);
       await qc.invalidateQueries({ queryKey: ["me"] });
@@ -149,7 +156,9 @@ export function RegisterPage() {
           ))}
         </ul>
         <ErrorText error={register.error} />
-        <Button type="submit" className="w-full" loading={register.isPending}>Create account</Button>
+        <Honeypot value={human.website} onChange={(website) => setHuman((h) => ({ ...h, website }))} />
+        <Turnstile onToken={(turnstileToken) => setHuman((h) => ({ ...h, turnstileToken }))} resetKey={register.failureCount} />
+        <Button type="submit" className="w-full" disabled={needsCheck && !human.turnstileToken} loading={register.isPending}>Create account</Button>
       </form>
     </AuthLayout>
   );

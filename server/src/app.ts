@@ -40,6 +40,11 @@ export function createApp() {
   // The API answers with data only, so its CSP allows nothing. The web app (if
   // served from here) gets its own policy in serveWebApp.
   app.use(helmet({ contentSecurityPolicy: false, hsts: isProd ? { maxAge: 31_536_000, includeSubDomains: true } : false }));
+  // Turn off browser features the app never uses; passkeys stay allowed on this origin.
+  app.use((_req, res, next) => {
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), interest-cohort=(), publickey-credentials-get=(self), publickey-credentials-create=(self)");
+    next();
+  });
   app.use("/api", helmet.contentSecurityPolicy({ useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }));
   app.use(cors({ origin: env.APP_ORIGIN, credentials: true }));
   // Meta's webhook needs the raw body for signature checks and has no session, so it sits before the JSON parser and CSRF guard.

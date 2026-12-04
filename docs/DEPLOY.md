@@ -24,6 +24,7 @@ This costs nothing and needs no card. It's fine for trying the app and for demos
    - `ENCRYPTION_KEY`: run `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` on your own computer and paste the result. **Save a copy in a password manager**: without it, saved 2FA secrets, email tokens and documents can't be decrypted.
    - `APP_ORIGIN`: put `https://command-centre.onrender.com` for now. After the first deploy, copy the real address Render shows at the top of the service page (for example `https://command-centre-ab12.onrender.com`), set `APP_ORIGIN` to exactly that, and redeploy.
    - Leave the Anthropic, Google, Microsoft and WhatsApp values empty until you're ready.
+   - Optional bot check: in the Cloudflare dashboard, open **Turnstile**, add a widget for your Render address, and paste its site key and secret key into `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Sign-up and sign-in then show a small "verify you're human" box. It's free.
 4. Open the address, create your account and turn on two-factor straight away.
 
 **What "free" means here**

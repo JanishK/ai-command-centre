@@ -37,6 +37,9 @@ const schema = z.object({
   STORAGE_DRIVER: z.enum(["disk", "database"]).optional().default("disk"),
   // Document storage allowance per business, in MB. Keep it well under the database size on small plans.
   DOCUMENT_QUOTA_MB: z.coerce.number().int().min(10).max(1024 * 100).default(1024),
+  // Cloudflare Turnstile bot check on sign-up and sign-in (optional; both keys from the Cloudflare dashboard).
+  TURNSTILE_SITE_KEY: z.string().max(200).optional().default(""),
+  TURNSTILE_SECRET_KEY: z.string().max(200).optional().default(""),
   WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).optional().default("v23.0"),
 });
 

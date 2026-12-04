@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import express, { type Express } from "express";
 import helmet from "helmet";
+import { env } from "./config/env.js";
 
 /**
  * Serves the built React app (web/dist) from the same origin as the API.
@@ -17,16 +18,18 @@ export function serveWebApp(app: Express, dir: string) {
   const inlineHashes = [...indexHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
     .map((m) => `'sha256-${createHash("sha256").update(m[1]!).digest("base64")}'`);
 
+  // Cloudflare Turnstile (bot check) loads a script and an iframe from its own origin, only when configured.
+  const turnstile = env.TURNSTILE_SECRET_KEY ? ["https://challenges.cloudflare.com"] : [];
   app.use(helmet.contentSecurityPolicy({
     useDefaults: false,
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", ...inlineHashes],
+      scriptSrc: ["'self'", ...inlineHashes, ...turnstile],
       styleSrc: ["'self'", "'unsafe-inline'"], // React style attributes (charts, colours)
       imgSrc: ["'self'", "data:", "blob:"],
       fontSrc: ["'self'", "data:"],
       connectSrc: ["'self'"],
-      frameSrc: ["'self'"],
+      frameSrc: ["'self'", ...turnstile],
       objectSrc: ["'none'"],
       baseUri: ["'none'"],
       formAction: ["'self'"],

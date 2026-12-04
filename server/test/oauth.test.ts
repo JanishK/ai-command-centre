@@ -64,6 +64,19 @@ describe("OAuth connection flow", () => {
     expect(cred.refreshTokenEnc).not.toContain("REFRESH");
   });
 
+  it("never returns tokens, secrets or hashes from any screen's API", async () => {
+    const { agent, businessId } = await ownerWithBusiness();
+    await connectGoogle(agent, businessId);
+    const paths = ["/api/auth/me", "/api/email/accounts", "/api/integrations", `/api/businesses/${businessId}`, "/api/businesses",
+      "/api/security/sessions", "/api/security/login-history", "/api/security/audit-log", "/api/security/export", "/api/dashboard", "/api/email/threads"];
+    for (const p of paths) {
+      const res = await agent.get(p);
+      expect(res.status, p).toBe(200);
+      const body = JSON.stringify(res.body);
+      expect(body, p).not.toMatch(/ya29|REFRESH|accessTokenEnc|refreshTokenEnc|passwordHash|mfaSecretEnc|tokenHash|codeVerifier|client_secret|ENCRYPTION_KEY/);
+    }
+  });
+
   it("rejects a state from another session (OAuth login CSRF) and reused states", async () => {
     const { agent, businessId, email } = await ownerWithBusiness();
     const start = await agent.post(`/api/businesses/${businessId}/email/connect/google`).set(H);
