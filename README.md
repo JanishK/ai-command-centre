@@ -6,6 +6,7 @@ A secure, multi-business operating system with Claude as the owner's executive a
 
 - [Analysis, architecture, security, schema and integrations](docs/ANALYSIS.md)
 - [API reference](docs/API.md)
+- [Dropship store: products, margins, Shopify export and ad videos](docs/DROPSHIP.md)
 
 ## Run it locally
 

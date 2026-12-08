@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, ChevronRight, Plus } from "lucide-react";
+import { Building2, ChevronRight, Plus, ShoppingBag } from "lucide-react";
 import { get, post } from "@/lib/api";
 import type { Business } from "@/lib/types";
 import { Badge, BusinessAvatar, Button, Card, DemoBadge, EmptyState, ErrorText, Modal, PageHeader, Skeleton } from "@/components/ui";
@@ -20,10 +20,27 @@ export function BusinessesPage() {
     },
   });
 
+  // A dropship store: a business set up for online retail, with the researched picks loaded.
+  const startStore = useMutation({
+    mutationFn: async () => {
+      const { business } = await post<{ business: Business }>("/businesses", { name: "Dropship Store", industry: "E-commerce (dropshipping)", brandColor: "#e11d48" });
+      await post(`/businesses/${business.id}/store/load-picks`);
+      return business;
+    },
+    onSuccess: (business) => {
+      qc.invalidateQueries();
+      navigate(`/businesses/${business.id}#store`);
+    },
+  });
+
   return (
     <>
-      <PageHeader title="Businesses" description="Each business is a separate, isolated workspace." actions={<Button icon={Plus} onClick={() => setParams({ new: "1" })}>New business</Button>} />
-      <ErrorText error={q.error} />
+      <PageHeader title="Businesses" description="Each business is a separate, isolated workspace."
+        actions={<>
+          <Button variant="secondary" icon={ShoppingBag} loading={startStore.isPending} onClick={() => startStore.mutate()}>Start a dropship store</Button>
+          <Button icon={Plus} onClick={() => setParams({ new: "1" })}>New business</Button>
+        </>} />
+      <ErrorText error={q.error ?? startStore.error} />
       {q.isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-32 rounded-xl" />)}</div>
       ) : q.data?.businesses.length ? (

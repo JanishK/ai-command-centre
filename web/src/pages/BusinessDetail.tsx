@@ -9,6 +9,7 @@ import { Alert, BusinessAvatar, Button, Card, CardHeader, DemoBadge, ErrorText, 
 import { BusinessForm, type BusinessInput } from "@/components/BusinessForm";
 import { TeamCard, type Member } from "@/components/TeamCard";
 import { ShortsFactoryPanel } from "@/components/ShortsFactoryPanel";
+import { StorePanel } from "@/components/StorePanel";
 
 interface Detail {
   business: Business;
@@ -54,6 +55,7 @@ export function BusinessDetailPage() {
         <Stat label="Owed to this business" value={money(stats.outstandingMinor, b.currency)} />
       </div>
       <div className="mb-5"><ShortsFactoryPanel businessId={b.id} role={b.role} /></div>
+      <div className="mb-5"><StorePanel businessId={b.id} role={b.role} currency={b.currency} industry={b.industry} /></div>
       <div className="grid gap-5 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title="Business profile" description={canEdit ? "Changes are saved to the audit log." : "You have read-only access."} />

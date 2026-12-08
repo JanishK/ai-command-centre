@@ -172,6 +172,7 @@ model Business {
   importBatches   ImportBatch[]
   invitations     Invitation[]
   automationLink  AutomationLink?
+  storeProducts   StoreProduct[]
 }
 
 model Membership {
@@ -927,4 +928,38 @@ model AutomationCommand {
 
   @@index([linkId, status])
   @@index([businessId, createdAt])
+}
+
+// A product a dropship (or any online) store sells or is testing. Money is in minor
+// units (pence) of the business currency. Supplier details are the owner's own notes:
+// nothing here places orders or takes payments.
+enum StoreProductStatus {
+  IDEA // researched, not listed yet
+  TESTING // listed as a draft or running a small ad test
+  LIVE // on sale
+  DROPPED // stopped selling
+}
+
+model StoreProduct {
+  id            String             @id @default(cuid())
+  businessId    String
+  title         String
+  category      String?
+  description   String?
+  supplier      String? // e.g. "CJ Dropshipping"
+  supplierRef   String? // supplier SKU or search term
+  supplierUrl   String?
+  shipsFrom     String             @default("CN") // ISO country of the supplier warehouse
+  costMinor     Int // product cost per unit
+  shippingMinor Int                @default(0) // supplier shipping per unit to the customer
+  priceMinor    Int // selling price, VAT included
+  compareAtMinor Int?
+  evidence      String? // why it was picked: trend data and sources
+  status        StoreProductStatus @default(IDEA)
+  sortOrder     Int                @default(0)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  business      Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, sortOrder])
 }
