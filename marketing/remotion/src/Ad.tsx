@@ -30,25 +30,24 @@ function Beat({ from, to, children, last }: { from: number; to: number; children
   );
 }
 
-// Loads the product photo before the 3D scene mounts, holding the render until it's ready.
-function usePhoto(src: string | undefined) {
-  const [handle] = useState(() => (src ? delayRender(`photo ${src}`) : null));
-  const [tex, setTex] = useState<THREE.Texture | null>(null);
+// Loads the product photos before the 3D scene mounts, holding the render until they're ready.
+function usePhotos(srcs: string[]) {
+  const key = srcs.join("|");
+  const [handle] = useState(() => delayRender(`photos ${key}`));
+  const [texs, setTexs] = useState<THREE.Texture[] | null>(null);
   useEffect(() => {
-    if (!src || handle === null) return;
-    new THREE.TextureLoader().load(
-      staticFile(src),
-      (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; setTex(t); },
-      undefined,
-      (e) => cancelRender(e),
-    );
-  }, [src, handle]);
-  useEffect(() => { if (tex && handle !== null) continueRender(handle); }, [tex, handle]);
-  return tex;
+    const loader = new THREE.TextureLoader();
+    Promise.all(srcs.map((s) => loader.loadAsync(staticFile(s))))
+      .then((ts) => { ts.forEach((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; }); setTexs(ts); })
+      .catch((e) => cancelRender(e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  useEffect(() => { if (texs) continueRender(handle); }, [texs, handle]);
+  return texs;
 }
 
 export function AdVideo({ ad }: { ad: Ad }) {
-  const photo = usePhoto(ad.photo);
+  const photos = usePhotos(ad.photos);
   const frame = useCurrentFrame();
   const { fps, width, height, durationInFrames } = useVideoConfig();
   const [b0, b1, b2] = ad.beats;
@@ -57,9 +56,9 @@ export function AdVideo({ ad }: { ad: Ad }) {
   return (
     <AbsoluteFill style={{ fontFamily: font, color: "white" }}>
       <AbsoluteFill style={{ background: `radial-gradient(120% 70% at 30% 10%, ${ad.colors.top}, transparent 70%), radial-gradient(90% 60% at 80% 100%, ${ad.colors.box}aa, transparent 70%), ${ad.colors.bottom}` }} />
-      {(!ad.photo || photo) && (
+      {photos && (
         <ThreeCanvas width={width} height={height} camera={{ fov: 50, position: [0, 0, 10.5] }} gl={{ antialias: true, alpha: true }}>
-          <Scene3D ad={ad} photo={photo} />
+          <Scene3D ad={ad} photos={photos} />
         </ThreeCanvas>
       )}
 
@@ -81,11 +80,11 @@ export function AdVideo({ ad }: { ad: Ad }) {
 
       <Beat from={b1} to={b2}>
         <div style={{ position: "absolute", top: 1010, left: 80, right: 80, display: "flex", flexDirection: "column", gap: 30 }}>
-          {ad.benefits.map(([icon, text], i) => {
+          {ad.benefits.map((text, i) => {
             const p = chipIn(i);
             return (
               <div key={i} style={{ opacity: p, transform: `translateX(${(1 - p) * -140}px)`, display: "flex", alignItems: "center", gap: 28, background: "rgba(255,255,255,.16)", border: "2px solid rgba(255,255,255,.3)", borderRadius: 40, padding: "34px 44px", backdropFilter: "blur(10px)", font: `700 56px/1.15 ${font}` }}>
-                <span style={{ fontFamily: "'Noto Color Emoji'", fontSize: 70 }}>{icon}</span><span>{text}</span>
+                <span style={{ flex: "none", width: 64, height: 64, borderRadius: 999, background: ad.colors.accent, color: ad.colors.bottom, display: "grid", placeItems: "center", font: `900 40px ${font}` }}>✓</span><span>{text}</span>
               </div>
             );
           })}
@@ -96,12 +95,13 @@ export function AdVideo({ ad }: { ad: Ad }) {
         <div style={{ position: "absolute", top: 1060, left: 60, right: 60, textAlign: "center" }}>
           <div style={{ font: `700 44px ${font}`, letterSpacing: "0.12em", textTransform: "uppercase", opacity: 0.88 }}>{ad.offerKicker}</div>
           <div style={{ fontWeight: 900, fontSize: 200, letterSpacing: "-0.03em", color: ad.colors.accent, lineHeight: 1.05, textShadow: "0 12px 40px rgba(0,0,0,.4)" }}>{ad.price}</div>
-          <div style={{ font: `600 52px ${font}`, opacity: 0.95 }}>{ad.offer}</div>
+          <div style={{ font: `600 44px/1.3 ${font}`, opacity: 0.95, marginTop: 6 }}>{ad.offer}</div>
+          {ad.note && <div style={{ font: `500 34px ${font}`, opacity: 0.75, marginTop: 10 }}>{ad.note}</div>}
           <div style={{ display: "inline-block", marginTop: 50, background: "white", color: "#111", borderRadius: 999, padding: "38px 78px", font: `800 60px ${font}`, transform: `scale(${pulse})`, boxShadow: "0 20px 50px rgba(0,0,0,.35)" }}>{ad.cta}</div>
         </div>
       </Beat>
 
-      <div style={{ position: "absolute", bottom: 110, left: 0, right: 0, textAlign: "center", font: `700 40px ${font}`, letterSpacing: "0.2em", textTransform: "uppercase", opacity: 0.75 }}>Link in bio</div>
+      <div style={{ position: "absolute", bottom: 110, left: 0, right: 0, textAlign: "center", font: `700 40px ${font}`, letterSpacing: "0.2em", textTransform: "uppercase", opacity: 0.8 }}>Rovora · link in bio</div>
     </AbsoluteFill>
   );
 }

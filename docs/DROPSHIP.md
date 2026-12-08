@@ -33,6 +33,6 @@ Nothing here places supplier orders, takes payments or posts to social accounts.
 
 ## Marketing
 
-- `marketing/SCRIPTS.md`: hook, shots, on-screen text and voiceover for all ten picks.
+- `marketing/SCRIPTS.md`: hook, shots and voiceover for the ten Rovora products.
 - `marketing/remotion/`: 3D vertical ads built with Remotion and three.js (gift-box
   reveal, turning pedestal, confetti). See its README to preview or render.

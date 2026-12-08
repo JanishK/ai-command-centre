@@ -11,20 +11,6 @@ function rng(seed: number) {
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
-function emojiTexture(emoji: string) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 512;
-  const g = c.getContext("2d")!;
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.font = "400px 'Noto Color Emoji'";
-  g.fillText(emoji, 256, 280);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
 function glowTexture(color: string) {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
@@ -53,8 +39,8 @@ function roundedMask(radius: number) {
   return new THREE.CanvasTexture(c);
 }
 
-/** The real product photo as a framed card with depth. */
-function PhotoCard({ tex }: { tex: THREE.Texture }) {
+/** The real product photo as a framed card with depth; `next` cross-fades in over it. */
+function PhotoCard({ tex, next, mix }: { tex: THREE.Texture; next: THREE.Texture | null; mix: number }) {
   const mask = useMemo(() => roundedMask(44), []);
   const frameMask = useMemo(() => roundedMask(52), []);
   return (
@@ -63,10 +49,16 @@ function PhotoCard({ tex }: { tex: THREE.Texture }) {
         <boxGeometry args={[3.75, 3.75, 0.08]} />
         <meshStandardMaterial color="#ffffff" metalness={0.1} roughness={0.4} alphaMap={frameMask} transparent />
       </mesh>
-      <mesh>
+      <mesh key={tex.uuid}>
         <planeGeometry args={[3.5, 3.5]} />
         <meshBasicMaterial map={tex} alphaMap={mask} transparent toneMapped={false} />
       </mesh>
+      {next && mix > 0 && (
+        <mesh key={next.uuid} position={[0, 0, 0.005]}>
+          <planeGeometry args={[3.5, 3.5]} />
+          <meshBasicMaterial map={next} alphaMap={mask} transparent opacity={mix} toneMapped={false} />
+        </mesh>
+      )}
     </group>
   );
 }
@@ -152,9 +144,22 @@ function GiftBox({ ad, frame, fps }: { ad: Ad; frame: number; fps: number }) {
   );
 }
 
-/** The product (as a glowing 3D sticker) on a turning pedestal. */
-function Hero({ ad, frame, fps, photo }: { ad: Ad; frame: number; fps: number; photo: THREE.Texture | null }) {
-  const tex = useMemo(() => emojiTexture(ad.emoji), [ad.emoji]);
+// Which photo shows when: the hero, then the others during the benefits, then the hero again.
+function photoAt(frame: number, fps: number, ad: Ad, count: number) {
+  const [, b1, b2] = ad.beats.map((b) => b * fps);
+  const extra = Math.max(0, count - 1);
+  const marks: { at: number; i: number }[] = [{ at: 0, i: 0 }];
+  for (let k = 0; k < extra; k++) marks.push({ at: b1 + ((b2 - b1) * k) / extra, i: k + 1 });
+  if (extra) marks.push({ at: b2, i: 0 });
+  let cur = 0;
+  for (let k = 0; k < marks.length; k++) if (frame >= marks[k]!.at) cur = k;
+  const prev = cur > 0 ? marks[cur - 1]!.i : marks[0]!.i;
+  const mix = cur > 0 ? interpolate(frame, [marks[cur]!.at, marks[cur]!.at + 8], [0, 1], clamp) : 1;
+  return { from: prev, to: marks[cur]!.i, mix };
+}
+
+/** The product photo on a turning pedestal. */
+function Hero({ ad, frame, fps, photos }: { ad: Ad; frame: number; fps: number; photos: THREE.Texture[] }) {
   const glow = useMemo(() => glowTexture(ad.colors.accent), [ad.colors.accent]);
   const [b0, b1, b2] = ad.beats.map((b) => b * fps);
   const rise = spring({ frame: frame - b0 - 4, fps, config: { damping: 11, mass: 0.9 } });
@@ -172,14 +177,10 @@ function Hero({ ad, frame, fps, photo }: { ad: Ad; frame: number; fps: number; p
         <spriteMaterial map={glow} transparent depthWrite={false} opacity={0.85} />
       </sprite>
       <group rotation={[0, spin, 0]}>
-        {photo ? (
-          <PhotoCard tex={photo} />
-        ) : (
-          <mesh position={[0, 0, 0.02]}>
-            <planeGeometry args={[3.6, 3.6]} />
-            <meshBasicMaterial map={tex} transparent alphaTest={0.05} side={THREE.DoubleSide} toneMapped={false} />
-          </mesh>
-        )}
+        {(() => {
+          const { from, to, mix } = photoAt(frame, fps, ad, photos.length);
+          return <PhotoCard tex={photos[from]!} next={from === to ? null : photos[to]!} mix={mix} />;
+        })()}
       </group>
       <group position={[0, -2.1, 0]} rotation={[0, frame / 30, 0]}>
         <mesh>
@@ -226,7 +227,7 @@ function Confetti({ ad, frame, fps }: { ad: Ad; frame: number; fps: number }) {
   );
 }
 
-export function Scene3D({ ad, photo }: { ad: Ad; photo: THREE.Texture | null }) {
+export function Scene3D({ ad, photos }: { ad: Ad; photos: THREE.Texture[] }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const t = frame / fps;
@@ -243,7 +244,7 @@ export function Scene3D({ ad, photo }: { ad: Ad; photo: THREE.Texture | null }) 
         <Particles ad={ad} t={t} />
         <FloatingShapes ad={ad} t={t} fade={shapesFade} />
         <GiftBox ad={ad} frame={frame} fps={fps} />
-        <Hero ad={ad} frame={frame} fps={fps} photo={photo} />
+        <Hero ad={ad} frame={frame} fps={fps} photos={photos} />
         <Confetti ad={ad} frame={frame} fps={fps} />
       </group>
     </>

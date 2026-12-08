@@ -1,8 +1,9 @@
 # 3D vertical ads (Remotion + three.js)
 
-Five 1080x1920, 30 fps ads for the dropship store's top products. Each one runs:
+Ten 1080x1920, 30 fps ads for the Rovora store's UK-stock products, using the supplier photos. Each one runs:
 hook text over floating 3D shapes and snow → a wrapped gift box spins in and its lid
-pops off → the product rises on a turning pedestal → three benefits → price with a
+pops off → the product photo rises on a turning pedestal → three benefits while the
+other photos cross-fade in → price with a
 confetti burst and "Tap the link to shop".
 
 ```bash
@@ -10,14 +11,14 @@ cd marketing/remotion
 npm install
 npm run studio                       # preview and tweak in the browser
 CHROME_PATH=/path/to/chromium node render.mjs out            # all ads
-CHROME_PATH=/path/to/chromium node render.mjs out kids-camera  # one ad
+CHROME_PATH=/path/to/chromium node render.mjs out milk-frother  # one ad
 ```
 
 - Edit copy, prices, colours and timings in `src/ads.ts`; the 3D scene is
   `src/Scene3D.tsx` and the text overlays `src/Ad.tsx`.
-- Each product shows as a framed photo card when `photo` is set in `src/ads.ts`
-  (file in `public/products/`), otherwise as a 3D emoji sticker. Shopify product
-  images can be downloaded from cdn.shopify.com into `public/products/`.
+- Photos live in `public/products/` (square JPGs, `<id>-1.jpg` is the hero) and are
+  listed in each ad's `photos`. They are the supplier images from the Shopify
+  products; replace them with your own shots whenever you have them.
 - Videos are silent on purpose: add a trending sound inside TikTok or Instagram.
 - WebGL renders in software (`REMOTION_GL=swangle`) so no GPU is needed. On a Mac,
   `REMOTION_GL=angle` is much faster.
