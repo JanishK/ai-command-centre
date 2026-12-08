@@ -34,6 +34,5 @@ Nothing here places supplier orders, takes payments or posts to social accounts.
 ## Marketing
 
 - `marketing/SCRIPTS.md`: hook, shots, on-screen text and voiceover for all ten picks.
-- `marketing/videos/`: renders 1080x1920 vertical teaser videos from `ads.json` with
-  Playwright and ffmpeg: `node marketing/videos/render.cjs out/`. Add
-  `"image": "file:///path/photo.jpg"` to an ad to use a real product photo.
+- `marketing/remotion/`: 3D vertical ads built with Remotion and three.js (gift-box
+  reveal, turning pedestal, confetti). See its README to preview or render.

@@ -3,7 +3,7 @@
 Vertical 9:16, 15 to 20 seconds. Each script has a hook (first 2 seconds decide
 whether people keep watching), the shots, on-screen text and a voiceover. Film the
 real product as soon as a sample arrives: real hands-on footage beats any template.
-Until then, the rendered videos in `marketing/videos/` work as teaser posts, and the
+Until then, the 3D videos in `marketing/remotion/` work as teaser posts, and the
 supplier's own product video (CJ and AliExpress listings usually include one) can be
 cut in under the same captions.
 
