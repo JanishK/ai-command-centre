@@ -40,6 +40,37 @@ function glowTexture(color: string) {
   return t;
 }
 
+function roundedMask(radius: number) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, 512, 512);
+  g.fillStyle = "#fff";
+  g.beginPath();
+  g.roundRect(0, 0, 512, 512, radius);
+  g.fill();
+  return new THREE.CanvasTexture(c);
+}
+
+/** The real product photo as a framed card with depth. */
+function PhotoCard({ tex }: { tex: THREE.Texture }) {
+  const mask = useMemo(() => roundedMask(44), []);
+  const frameMask = useMemo(() => roundedMask(52), []);
+  return (
+    <group>
+      <mesh position={[0, 0, -0.06]}>
+        <boxGeometry args={[3.75, 3.75, 0.08]} />
+        <meshStandardMaterial color="#ffffff" metalness={0.1} roughness={0.4} alphaMap={frameMask} transparent />
+      </mesh>
+      <mesh>
+        <planeGeometry args={[3.5, 3.5]} />
+        <meshBasicMaterial map={tex} alphaMap={mask} transparent toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
 /** Snow or star-dust drifting through the whole video. */
 function Particles({ ad, t }: { ad: Ad; t: number }) {
   const count = ad.stars ? 900 : ad.snow ? 260 : 120;
@@ -122,7 +153,7 @@ function GiftBox({ ad, frame, fps }: { ad: Ad; frame: number; fps: number }) {
 }
 
 /** The product (as a glowing 3D sticker) on a turning pedestal. */
-function Hero({ ad, frame, fps }: { ad: Ad; frame: number; fps: number }) {
+function Hero({ ad, frame, fps, photo }: { ad: Ad; frame: number; fps: number; photo: THREE.Texture | null }) {
   const tex = useMemo(() => emojiTexture(ad.emoji), [ad.emoji]);
   const glow = useMemo(() => glowTexture(ad.colors.accent), [ad.colors.accent]);
   const [b0, b1, b2] = ad.beats.map((b) => b * fps);
@@ -131,8 +162,8 @@ function Hero({ ad, frame, fps }: { ad: Ad; frame: number; fps: number }) {
   // Lift the product up out of the way while the benefits and the price are on screen.
   const lift = interpolate(frame, [b1 - 6, b1 + 12], [0, 1], clamp);
   const priceLift = interpolate(frame, [b2 - 6, b2 + 12], [0, 1], clamp);
-  const y = interpolate(rise, [0, 1], [-4, 0.9]) + lift * 1.8 + priceLift * 0.15;
-  const s = interpolate(rise, [0, 1], [0.2, 1]) * (1 - lift * 0.35 - priceLift * 0.15);
+  const y = interpolate(rise, [0, 1], [-4, 0.9]) + lift * 1.45 + priceLift * 0.05;
+  const s = interpolate(rise, [0, 1], [0.2, 1]) * (1 - lift * 0.4 - priceLift * 0.15);
   const spin = Math.sin(frame / 22) * 0.45;
   const bob = Math.sin(frame / 12) * 0.12;
   return (
@@ -141,10 +172,14 @@ function Hero({ ad, frame, fps }: { ad: Ad; frame: number; fps: number }) {
         <spriteMaterial map={glow} transparent depthWrite={false} opacity={0.85} />
       </sprite>
       <group rotation={[0, spin, 0]}>
-        <mesh position={[0, 0, 0.02]}>
-          <planeGeometry args={[3.6, 3.6]} />
-          <meshBasicMaterial map={tex} transparent alphaTest={0.05} side={THREE.DoubleSide} toneMapped={false} />
-        </mesh>
+        {photo ? (
+          <PhotoCard tex={photo} />
+        ) : (
+          <mesh position={[0, 0, 0.02]}>
+            <planeGeometry args={[3.6, 3.6]} />
+            <meshBasicMaterial map={tex} transparent alphaTest={0.05} side={THREE.DoubleSide} toneMapped={false} />
+          </mesh>
+        )}
       </group>
       <group position={[0, -2.1, 0]} rotation={[0, frame / 30, 0]}>
         <mesh>
@@ -191,7 +226,7 @@ function Confetti({ ad, frame, fps }: { ad: Ad; frame: number; fps: number }) {
   );
 }
 
-export function Scene3D({ ad }: { ad: Ad }) {
+export function Scene3D({ ad, photo }: { ad: Ad; photo: THREE.Texture | null }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const t = frame / fps;
@@ -208,7 +243,7 @@ export function Scene3D({ ad }: { ad: Ad }) {
         <Particles ad={ad} t={t} />
         <FloatingShapes ad={ad} t={t} fade={shapesFade} />
         <GiftBox ad={ad} frame={frame} fps={fps} />
-        <Hero ad={ad} frame={frame} fps={fps} />
+        <Hero ad={ad} frame={frame} fps={fps} photo={photo} />
         <Confetti ad={ad} frame={frame} fps={fps} />
       </group>
     </>

@@ -15,9 +15,9 @@ CHROME_PATH=/path/to/chromium node render.mjs out kids-camera  # one ad
 
 - Edit copy, prices, colours and timings in `src/ads.ts`; the 3D scene is
   `src/Scene3D.tsx` and the text overlays `src/Ad.tsx`.
-- The product is shown as a 3D emoji "sticker" until real photos exist. To use a
-  photo, swap `emojiTexture` in `Scene3D.tsx` for a `THREE.TextureLoader` of the
-  image (put it in `public/` and load it with `staticFile()`).
+- Each product shows as a framed photo card when `photo` is set in `src/ads.ts`
+  (file in `public/products/`), otherwise as a 3D emoji sticker. Shopify product
+  images can be downloaded from cdn.shopify.com into `public/products/`.
 - Videos are silent on purpose: add a trending sound inside TikTok or Instagram.
 - WebGL renders in software (`REMOTION_GL=swangle`) so no GPU is needed. On a Mac,
   `REMOTION_GL=angle` is much faster.

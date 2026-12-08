@@ -1,4 +1,6 @@
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { useEffect, useState } from "react";
+import * as THREE from "three";
+import { AbsoluteFill, cancelRender, continueRender, delayRender, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 import type { Ad } from "./ads";
 import { Scene3D } from "./Scene3D";
@@ -28,7 +30,25 @@ function Beat({ from, to, children, last }: { from: number; to: number; children
   );
 }
 
+// Loads the product photo before the 3D scene mounts, holding the render until it's ready.
+function usePhoto(src: string | undefined) {
+  const [handle] = useState(() => (src ? delayRender(`photo ${src}`) : null));
+  const [tex, setTex] = useState<THREE.Texture | null>(null);
+  useEffect(() => {
+    if (!src || handle === null) return;
+    new THREE.TextureLoader().load(
+      staticFile(src),
+      (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; setTex(t); },
+      undefined,
+      (e) => cancelRender(e),
+    );
+  }, [src, handle]);
+  useEffect(() => { if (tex && handle !== null) continueRender(handle); }, [tex, handle]);
+  return tex;
+}
+
 export function AdVideo({ ad }: { ad: Ad }) {
+  const photo = usePhoto(ad.photo);
   const frame = useCurrentFrame();
   const { fps, width, height, durationInFrames } = useVideoConfig();
   const [b0, b1, b2] = ad.beats;
@@ -37,9 +57,11 @@ export function AdVideo({ ad }: { ad: Ad }) {
   return (
     <AbsoluteFill style={{ fontFamily: font, color: "white" }}>
       <AbsoluteFill style={{ background: `radial-gradient(120% 70% at 30% 10%, ${ad.colors.top}, transparent 70%), radial-gradient(90% 60% at 80% 100%, ${ad.colors.box}aa, transparent 70%), ${ad.colors.bottom}` }} />
-      <ThreeCanvas width={width} height={height} camera={{ fov: 50, position: [0, 0, 10.5] }} gl={{ antialias: true, alpha: true }}>
-        <Scene3D ad={ad} />
-      </ThreeCanvas>
+      {(!ad.photo || photo) && (
+        <ThreeCanvas width={width} height={height} camera={{ fov: 50, position: [0, 0, 10.5] }} gl={{ antialias: true, alpha: true }}>
+          <Scene3D ad={ad} photo={photo} />
+        </ThreeCanvas>
+      )}
 
       {/* progress bar */}
       <div style={{ position: "absolute", left: 90, right: 90, top: 90, height: 10, borderRadius: 10, background: "rgba(255,255,255,.25)" }}>

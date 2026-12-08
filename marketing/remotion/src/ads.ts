@@ -8,7 +8,8 @@ export interface Ad {
   stars?: boolean;
   kicker: string;
   hook: string; // *word* is highlighted
-  emoji: string;
+  emoji: string; // shown when there is no photo yet
+  photo?: string; // product photo in public/, e.g. "products/star-projector.jpg"
   name: string;
   benefits: [string, string][];
   offerKicker: string;
@@ -32,9 +33,9 @@ export const ADS: Ad[] = [
     colors: { top: "#0e7490", bottom: "#020617", accent: "#67e8f9", box: "#a21caf", ribbon: "#67e8f9" },
     snow: false, stars: true,
     kicker: "Bedroom glow-up in 5 seconds", hook: "Your ceiling, but make it a *galaxy*.",
-    emoji: "🌌", name: "Galaxy Star Projector",
-    benefits: [["✨", "Moving stars and nebula clouds"], ["🎵", "Bluetooth speaker built in"], ["⏲️", "Remote and sleep timer"]],
-    offerKicker: "Under £30", price: "£27.99", offer: "Free UK delivery", cta: "Tap the link to shop",
+    emoji: "🌌", photo: "products/star-projector.jpg", name: "Star Projector Night Light",
+    benefits: [["✨", "Rotating stars fill a 20 m² room"], ["🎨", "White, yellow and blue light"], ["🔋", "Rechargeable, with remote"]],
+    offerKicker: "Gift-boxed", price: "£16.99", offer: "Free UK delivery", cta: "Tap the link to shop",
   },
   {
     id: "kids-camera", duration: 17, beats: [3.0, 7.2, 12.6],
