@@ -1,0 +1,27 @@
+{
+  "name": "dropship-ads",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Vertical 3D ad videos (Remotion + three.js) for the dropship store",
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "node render.mjs out"
+  },
+  "dependencies": {
+    "@react-three/fiber": "9.8.2",
+    "@remotion/cli": "4.0.549",
+    "@remotion/renderer": "4.0.549",
+    "@remotion/bundler": "4.0.549",
+    "@remotion/three": "4.0.549",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.549",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/three": "^0.187.0",
+    "typescript": "~5.9.0"
+  }
+}

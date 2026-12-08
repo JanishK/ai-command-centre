@@ -28,6 +28,7 @@ import { whatsappRouter } from "./modules/whatsapp/routes.js";
 import { teamRouter } from "./modules/team/routes.js";
 import { whatsappWebhook } from "./modules/whatsapp/webhook.js";
 import { automationAgentRouter, automationRouter } from "./modules/automation/routes.js";
+import { storeRouter } from "./modules/store/routes.js";
 
 import { serveWebApp } from "./webapp.js";
 
@@ -81,6 +82,7 @@ export function createApp() {
   app.use("/api", requireAuth, emailRouter);
   app.use("/api", requireAuth, tasksRouter);
   app.use("/api", requireAuth, automationRouter);
+  app.use("/api", requireAuth, storeRouter);
 
   app.use("/api", (_req, _res, next) => next(notFound("Unknown endpoint")));
   if (env.WEB_DIST) serveWebApp(app, env.WEB_DIST);
